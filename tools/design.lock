@@ -4,7 +4,7 @@
   "docs/capabilities.md": "8844df1fb777f78838a58b32dff9d7dbfcb9ffb0aae7dee6f3936c01b82e18c3",
   "docs/decisions.md": "fb057929ad54e19dde6b742224226e74eda1e4a059df6d3762817c72299f9f9e",
   "docs/implementation/acceptance.md": "b46245cfe99fd1a8fdc42298a61309ead0710779eb849f56090ccfdc5284649e",
-  "docs/implementation/compiler.md": "7df232aa9b3447a48141dd1c7992ed770cdadd97c181439cd54a5576e0813fb4",
+  "docs/implementation/compiler.md": "c69d95720b43537ce930263e7eceda6e65ae6d0436027c2fbb6a62720412d517",
   "docs/implementation/hard-wall.md": "ba169103a2200dffedb4b0faac19d05d5825fa1a4fd393ee7d085b9cec4f46e1",
   "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
   "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
@@ -27,13 +27,14 @@
   "docs/tasks/phase-6.md": "8d2d8b192238d15d8e71d48c11493e6b7260cf6432fff38a9151b56226f1a265",
   "docs/tasks/phase-7.md": "e03f657f12309a4b733cddfae3aea029544699ed3b495e23af0a6317ba815684",
   "docs/tasks/phase-8.md": "6c3d6b3825789c3c62158137cec956256ccfbe4bf1ce851675ca293233d22716",
-  "docs/tasks/phase-9.md": "813a5271a035fa9d348440df9e7b42af71fc9414f663254603b70c43e9da5dd9",
+  "docs/tasks/phase-9.md": "4b99d6af54ddfb7562408a71db6fca3251964614d3f32df04018c2ded1cf2c1a",
   "docs/tasks/README.md": "c4234f5f048bbc8211a57632dc9950e504df86b4963f487910dcff8967b355b9",
   "tools/check_design.py": "8b2a34a7d681c9f78715fdfe475ba29c46281951d888e0352cc1b94876dd25ee"
  },
  "reasons": [
   "design agreed with the owner on 2026-12-31",
   "closed two holes: arena values behind dyn, and cells other than Lock and Atomic",
-  "fixed seven gaps found by a plan review: build order, constants, drop flags, panics, symbols, message format"
+  "fixed seven gaps found by a plan review: build order, constants, drop flags, panics, symbols, message format",
+  "listed the benchmark runner and lint crates"
  ]
 }

@@ -25,7 +25,7 @@
 
 ### 9.7
 **Read** decisions.md, no-guessing.md. **Files** `crates/ice_lint/`. **Do** 30 checks with codes from `W0100`, each with a reason and an example. `ice fix` applies only changes that keep the meaning.
-**Test** Each check fires, stays silent on a similar correct program, and its fix compiles and behaves the same. **Traps** One false alarm in `std/` or `examples/` means the check is not ready. Add the crate to compiler.md section 1.
+**Test** Each check fires, stays silent on a similar correct program, and its fix compiles and behaves the same. **Traps** One false alarm in `std/` or `examples/` means the check is not ready.
 
 ### 9.8
 **Read** reference.md section 8. **Files** `crates/ice_cli/src/repl.rs`, `ice_driver/src/watch.rs`. **Do** An interactive session on the interpreter that keeps variables and shows types. Watching files and restarting.

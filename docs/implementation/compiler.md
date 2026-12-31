@@ -10,8 +10,10 @@ Dependencies go only downward in this table. CI checks that.
 |---|---|---|
 | `ice_cli` | The `ice` command. Parses arguments and prints. No logic. | 0 |
 | `ice_lsp` | Editor server | 7 |
+| `ice_bench` | Benchmark runner, in `bench/runner/`. Not shipped. | 6 |
 | `ice_driver` | Runs the stages, the cache, threads and linking | 1 |
 | `ice_pack` | `ice.toml`, `ice.lock`, fetching packages | 7 |
+| `ice_lint` | Checks for `ice lint` and `ice fix` | 9 |
 | `ice_llvm` | Core IR to LLVM text | 6 |
 | `ice_clif` | Core IR to Cranelift | 2 |
 | `ice_opt` | Core IR optimiser | 6 |
