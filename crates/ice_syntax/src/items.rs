@@ -22,7 +22,7 @@ impl Parser<'_> {
             Some(Use) => self.use_decl()?,
             Some(Type) => self.type_decl()?,
             Some(Static) => self.static_decl()?,
-            Some(Const) if !matches!(self.kind_after(1), Some(Fn | Unsafe)) => self.const_decl()?,
+            Some(Const) if self.is_constant() => self.const_decl()?,
             Some(Extern) if self.kind_after(2) == Some(LeftBrace) => self.extern_decl()?,
             Some(Const | Extern | Unsafe | Fn) => self.fn_decl()?,
             Some(Copy) if self.kind_after(1) == Some(Enum) => self.enum_decl()?,
@@ -34,6 +34,11 @@ impl Parser<'_> {
             _ => return Err(self.fail("an item")),
         };
         Ok(self.add(Node::Item { attributes, public, item }, start))
+    }
+
+    /// Whether `const` starts a constant and not a function. `const fn: Int` is a constant with a bad name.
+    fn is_constant(&self) -> bool {
+        !matches!(self.kind_after(1), Some(Fn | Unsafe)) || self.kind_after(2) == Some(Colon)
     }
 
     fn attributes(&mut self) -> Parsed<List> {
@@ -94,8 +99,8 @@ impl Parser<'_> {
             }
             let entries = self.within(BRACES, |parser| {
                 let mut entries = vec![parser.name_node()?];
-                if parser.eat(Comma) {
-                    entries.extend(parser.entries(RightBrace, &[Comma], true, &Self::name_node)?);
+                while parser.eat(Comma) && !matches!(parser.kind(), Some(RightBrace | Semicolon)) {
+                    entries.push(parser.name_node()?);
                 }
                 parser.eat(Semicolon);
                 Ok(entries)

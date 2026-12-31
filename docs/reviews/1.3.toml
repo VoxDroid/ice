@@ -34,9 +34,9 @@ honest = '''pass: the fix commit 9215b63 touches only crates/ice_syntax, and tha
 [[findings]]
 level = "minor"
 text = '''The test many_texts_on_one_line_are_fast does not guard the speed: with `if self.known_line_end <= self.at` replaced by `if true` it still passes, only slower (all tests 16.7 s instead of 1 s). A larger input or a time bound would catch it.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''Two errors for one cause: a text holding a backslash followed by U+202E gives E0003 and E0008.'''
-open = true
+open = false  # fixed right after the item was accepted

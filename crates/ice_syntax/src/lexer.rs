@@ -302,8 +302,12 @@ impl Lexer<'_> {
             match escape(line) {
                 Ok((_, length)) => self.at += length,
                 Err(length) => {
-                    let message = format!("unknown escape `{}`", &line[..length]);
-                    self.report(Code::E0003, self.at, self.at + length, message, None);
+                    let bad = &line[..length];
+                    // A hidden character has been reported already.
+                    if !bad.contains(is_hidden) {
+                        let message = format!("unknown escape `{bad}`");
+                        self.report(Code::E0003, self.at, self.at + length, message, None);
+                    }
                     self.at += length;
                     good = false;
                 }

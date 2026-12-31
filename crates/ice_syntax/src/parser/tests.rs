@@ -43,6 +43,7 @@ const ITEMS: &[(&str, &str)] = &[
     ("pub use a.{B}", "(use pub a (names B))"),
     ("use a.b.{C, D,}", "(use a.b (names C D))"),
     ("use a.{\n B,\n C\n}", "(use a (names B C))"),
+    ("use a.{B,;}", "(use a (names B))"),
     ("const N: Int = 1 + f(2)", "(const N Int (+ 1 (call f 2)))"),
     ("static S: Once[Int] = [1, do { 2 }]", "(static S (Once Int) (list 1 (do {2})))"),
     ("type A = B", "(type A B)"),
@@ -167,6 +168,11 @@ fn messages_name_what_is_needed() {
         ("use a.view", "E0103@6..10 `view` is a reserved word"),
         ("const 1", "E0101@6..7 expected a name, found a number"),
         ("const self: Int = 1", "E0103@6..10 `self` is a reserved word"),
+        ("const fn: Int = 1", "E0103@6..8 `fn` is a reserved word"),
+        ("fn f[const N Int]() {}", "E0101@13..16 expected `:`, found a name"),
+        ("impl A { type X B }", "E0101@16..17 expected `=`, found a name"),
+        ("impl A { type = B }", "E0101@14..15 expected a name, found `=`"),
+        ("trait T { type }", "E0101@15..16 expected a name, found `}`"),
         ("const type: Int = 1", "E0103@6..10 `type` is a reserved word"),
         ("enum E { A(type: Int) }", "E0103@11..15 `type` is a reserved word"),
         ("trait T { extern \"c\" fn f() }", "E0101@28..29 expected `{`, found `}`"),
@@ -511,6 +517,16 @@ fn tighter_operators_come_first() {
         let wanted = [format!("({word} (not a) b)"), format!("(not ({word} a b))")];
         assert_eq!(code(&format!("not a {word} b")), wanted[position]);
     }
+    // A range is looser than every operator, and a closure takes all that follows.
+    for operator in &levels {
+        let (left, right) = (format!("a {operator} b"), format!("c {operator} d"));
+        let wanted = format!("(({operator} a b) ({operator} c d))");
+        assert_eq!(code(&format!("{left}..{right}")), wanted.replacen('(', "(.. ", 1));
+        assert_eq!(code(&format!("{left}..={right}")), wanted.replacen('(', "(..= ", 1));
+        assert_eq!(code(&format!("|x| {left}")), format!("(lambda (param x) ({operator} a b))"));
+    }
+    assert_eq!(code("not a..not b"), "(.. (not a) (not b))");
+    assert_eq!(code("|x| a..b"), "(lambda (param x) (.. a b))");
     assert_eq!(code("-a * b"), "(* (- a) b)");
     assert_eq!(code("not not a"), "(not (not a))");
     for symbols in [
@@ -551,6 +567,7 @@ fn bad_code_is_explained() {
         ("match a { b => c d => e }", "E0101@17 expected `}`, found a name"),
         ("arena { }", "E0101@6 expected a name, found `{`"),
         ("let a", "E0101@6 expected `=`, found `}`"),
+        ("let type = 1", "E0103@4 `type` is a reserved word"),
         ("let A(x) = take a", "E0101@18 expected `otherwise`, found `}`"),
         ("var 1", "E0101@4 expected a name, found a number"),
         ("var a: Int", "E0101@11 expected `=`, found `}`"),

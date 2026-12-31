@@ -67,7 +67,10 @@ impl Parser<'_> {
                 })?;
                 Pattern::Tuple(self.limited(&parts, MAX_PARTS, "parts in this tuple")?)
             }
-            _ => return Err(self.fail("a pattern")),
+            _ => {
+                self.refuse_word()?;
+                return Err(self.fail("a pattern"));
+            }
         };
         Ok(self.add(Node::Pattern(node), start))
     }

@@ -110,13 +110,19 @@ impl Parser<'_> {
     }
 
     pub(crate) fn name(&mut self) -> Parsed<Span> {
-        let is_word = |kind| TokenKind::WORDS.iter().any(|&(word, _)| word == kind);
-        if self.kind().is_some_and(is_word) {
-            let span = self.here();
-            let message = format!("`{}` is a reserved word", self.source(span));
-            return Err(self.report(Code::E0103, span, message));
-        }
+        self.refuse_word()?;
         self.expect(TokenKind::Name)
+    }
+
+    /// Reports a reserved word where a name must stand.
+    pub(crate) fn refuse_word(&mut self) -> Parsed<()> {
+        let is_word = |kind| TokenKind::WORDS.iter().any(|&(word, _)| word == kind);
+        if !self.kind().is_some_and(is_word) {
+            return Ok(());
+        }
+        let span = self.here();
+        let message = format!("`{}` is a reserved word", self.source(span));
+        Err(self.report(Code::E0103, span, message))
     }
 
     /// Reads `name:` if both stand here, and returns the name.

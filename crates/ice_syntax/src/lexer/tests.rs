@@ -217,7 +217,12 @@ fn unknown_characters_are_reported_one_by_one() {
 #[test]
 fn hidden_characters_are_refused_everywhere() {
     for hidden in ['\u{202A}', '\u{202E}', '\u{2066}', '\u{2069}'] {
-        for text in [format!("{hidden}"), format!("// a{hidden}"), format!("\"{hidden}\"")] {
+        for text in [
+            format!("{hidden}"),
+            format!("// a{hidden}"),
+            format!("\"{hidden}\""),
+            format!("\"\\{hidden}\""),
+        ] {
             let found = errors(&text);
             assert_eq!(found.len(), 1, "{text:?}");
             assert!(found[0].starts_with("E0008") && found[0].ends_with("is not allowed"));
@@ -303,9 +308,11 @@ fn every_token_can_stand_beside_every_symbol() {
     }
 }
 
-/// Each line is searched for its end only once. Otherwise this would take minutes.
+/// Each line is searched for its end only once. That takes well under a second, and otherwise about 17.
 #[test]
 fn many_texts_on_one_line_are_fast() {
     let text = "\"a\",".repeat(400_000);
+    let start = std::time::Instant::now();
     assert_eq!(kinds(&text).len(), 800_000);
+    assert!(start.elapsed().as_secs() < 8, "{:?}", start.elapsed());
 }
