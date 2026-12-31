@@ -25,10 +25,10 @@ REJECTED = [
     (re.compile(r"\]\(|\b(?:href|src)\s*=", re.I), 'write links as [text](target) or href="target", without spaces or quotes'),
     (re.compile(r"\]:"), "write links as [text](target), not as definitions"),
     (re.compile(r"\[[^\]]*$"), "a [ has its ] on the same line"),
-    (re.compile(r"^#+(?![# ])|^ +#+ |^#.*(?:[<\\]|&#?\w+;|(?<!\w)_|[^#\s].*#\s*$|[^\x20-\x7e])"),
-     "a heading starts with # and a space, does not end with #, and is plain ASCII without HTML or _emphasis_"),
+    (re.compile(r"^#+(?![# ])|^ +#+ |^#.*(?:[<\\]|!\[|&#?\w+;|(?<!\w)_|[^#\s].*#\s*$|[^\x20-\x7e])"),
+     "a heading starts with # and a space, does not end with #, and is plain ASCII without HTML, pictures or _emphasis_"),
 ]
-TAG_WITH_BACKTICK = re.compile(r"<[a-z][^<>`]*`[^<>]*\b(?:href|src)\s*=", re.I)
+TAG_WITH_BACKTICK = re.compile(r"<[a-z][^`]*`.*\b(?:href|src)\s*=", re.I)
 UNDERLINE = re.compile(r"^\s*(=+|-+)\s*$")
 ESCAPE = re.compile(r"(?<!\\)(?:\\\\)*\\`")  # an odd number of backslashes before a backtick
 ESCAPED_BRACKET = re.compile(r"\\[\[\]]")
@@ -94,7 +94,7 @@ def check_document(name: str, texts: dict[str, str], known: set[str], ids: dict[
                 continue
             path, _, anchor = link.partition("#")
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path)) if path else name
-            if target not in known or path.startswith("/") or path.endswith("/") and target in texts:
+            if target not in known or path.endswith("/") and target in texts:
                 problems.append((number, f"{link} does not exist"))
             elif anchor and anchor not in anchors(texts.get(target, "")):
                 problems.append((number, f"{target} has no heading for #{anchor}"))

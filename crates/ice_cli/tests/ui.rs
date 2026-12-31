@@ -104,8 +104,8 @@ fn run_folder(folder: &Path, update: bool, run: Run) -> (usize, Vec<String>) {
     let (mut count, mut problems) = (0, Vec::new());
     for file in files_below(folder) {
         let name = file.strip_prefix(folder).expect("the file is in the folder").display();
-        if file.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
-            continue; // such as .DS_Store, which macOS makes by itself
+        if file.file_name().is_some_and(|name| name == ".DS_Store") {
+            continue; // macOS makes it by itself
         }
         let is = |wanted: &str| file.extension().is_some_and(|extension| extension == wanted);
         if is("stderr") {

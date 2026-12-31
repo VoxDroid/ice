@@ -15,6 +15,7 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCKED = ["tools/check_all.py", "tools/check_coverage.py", "tools/check_deps.py", "tools/check_docs.py",
           "tools/check_grammar.py", "tools/check_reviews.py", "tools/check_tasks.py", "tools/next_task.py",
+          "tools/test_tools.py",
           ".github/workflows/ci.yml", "AGENTS.md", "docs/implementation/acceptance.md",
           "docs/implementation/no-guessing.md", "docs/reviews/TEMPLATE.toml"]
 CRITERIA = ["complete", "spec", "wall", "grounded", "tests", "safety", "errors", "simple", "speed", "docs", "honest"]
@@ -28,9 +29,9 @@ def read_items(text: str) -> list[tuple[bool, str, str]]:
     return [(mark == "x", number, body.strip()) for mark, number, body in ITEM.findall(text)]
 
 
-def check_review(number: str, others: int | None, review: dict) -> list[str]:
-    """Return what stops this review from allowing a tick. For a gate, `others` is the number of other items in its
-    phase that were reviewed."""
+def check_review(number: str, others: list[str], review: dict) -> list[str]:
+    """Return what stops this review from allowing a tick. For a gate, `others` are the other items of its phase
+    that were reviewed."""
     problems = []
     if review.get("item") != number:
         problems.append("`item` does not match the file name")
@@ -58,9 +59,9 @@ def check_review(number: str, others: int | None, review: dict) -> list[str]:
             problems.append("a finding has no valid level")
         elif finding.get("open", True) and finding["level"] != "minor":
             problems.append(f"open {finding['level']}: {finding.get('text', '')}")
-    needed = min(5, others or 0)
-    if len(set(review.get("rechecked", []))) < needed:
-        problems.append(f"a gate needs {needed} different `rechecked` items")
+    needed = min(5, len(others))
+    if len(set(review.get("rechecked", [])) & set(others)) < needed:
+        problems.append(f"a gate needs {needed} different `rechecked` items of its phase")
     return problems
 
 
@@ -95,26 +96,33 @@ def check_phase_findings(gate: str, reviews: dict[str, dict]) -> list[str]:
             for finding in review.get("findings", []) if finding.get("open", True)]
 
 
-def git(*arguments: str) -> list[str]:
+def git(*arguments: str, given: str = "") -> list[str]:
     command = ["git", *arguments]
-    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
+    result = subprocess.run(command, cwd=ROOT, input=given, capture_output=True, text=True, encoding="utf-8", check=True)
     return result.stdout.split("\n")[:-1]
 
 
 def read_history() -> list[tuple[str, set[str], set[str]]]:
     """For each commit that changed the checklist, oldest first: the items that were ticked before and after it. The
     last entry, with an empty commit, is the working tree. Merges are left out: they only join what others did."""
-    def ticked(text: str) -> set[str]:
-        return {number for done, number, _ in read_items(text) if done}
-    def at(commit: str) -> set[str]:
-        known = commit and git("ls-tree", "--name-only", commit, "CHECKLIST.md")
-        return ticked("\n".join(git("show", f"{commit}:CHECKLIST.md"))) if known else set()
-    history = []
-    for line in git("rev-list", "--reverse", "--topo-order", "--no-merges", "--parents", "HEAD", "--", "CHECKLIST.md"):
-        commit, *_ = line.split()
-        parent = git("rev-list", "--parents", "-1", commit)[0].split()[1:]
-        history.append((commit, at(parent[0] if parent else ""), at(commit)))
-    return [*history, ("", at("HEAD"), ticked((ROOT / "CHECKLIST.md").read_text(encoding="utf-8")))]
+    commits = git("rev-list", "--reverse", "--topo-order", "--no-merges", "HEAD", "--", "CHECKLIST.md")
+    parents = dict(line.split(" ") for line in git("log", "--no-walk", "--format=%H %P", "--stdin",
+                                                    given="\n".join(commits)))
+    ticked: dict[str, set[str]] = {}
+    commit = ""
+    wanted = {*commits, *parents.values(), "HEAD"} - {""}
+    # One process for all versions of the file. A line "NAME blob SIZE" stands before each, or "NAME:... missing".
+    names = {f"{name}:CHECKLIST.md": name for name in wanted}
+    order = iter(names.values())
+    for line in git("cat-file", "--batch=%(objecttype) of the checklist", given="\n".join(names) + "\n"):
+        if line == "blob of the checklist" or line.endswith(":CHECKLIST.md missing"):
+            commit = next(order)
+            ticked[commit] = set()
+        else:
+            ticked[commit] |= {number for done, number, _ in read_items(line) if done}
+    history = [(commit, ticked.get(parents[commit], set()), ticked[commit]) for commit in commits]
+    now = {number for done, number, _ in read_items((ROOT / "CHECKLIST.md").read_text(encoding="utf-8")) if done}
+    return [*history, ("", ticked["HEAD"], now)]
 
 
 def last_change(history: list[tuple[str, set[str], set[str]]], number: str, ticked: bool) -> int | None:
@@ -139,7 +147,10 @@ def check_reopened(items: list[tuple[bool, str, str]], history: list[tuple[str, 
 
 def changed_after_review(commit: str, number: str, history: list[tuple[str, set[str], set[str]]]) -> list[str]:
     """What changed between the reviewed commit and the tick that counts now, which is the last one."""
-    tick = history[last_change(history, number, ticked=True)][0]
+    place = last_change(history, number, ticked=True)
+    if place is None:
+        return ["the box was ticked in a merge commit. Tick it in a commit of its own"]
+    tick = history[place][0]
     # Without --no-renames, a file moved to docs/reviews/ would hide that it is gone from its old place.
     names = git("diff", "--name-only", "--no-renames", commit, *([tick] if tick else []))
     names += [] if tick else git("ls-files", "--others", "--exclude-standard")
@@ -205,7 +216,7 @@ def main(arguments: list[str]) -> int:
             problems.append(f"{number}: {error}")
             continue
         phase = [n for d, n, _ in items if d and n not in FOUNDING and n != number and n.split(".")[0] == number.split(".")[0]]
-        found = check_review(number, len(phase) if body.startswith("**Gate:**") else None, review)
+        found = check_review(number, phase if body.startswith("**Gate:**") else [], review)
         if not commit_is_known(review.get("commit", "")):
             found.append("`commit` is not a full hash in this branch's history")
         elif number not in BEFORE_THE_CHANGE_RULE:

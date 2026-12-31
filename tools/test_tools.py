@@ -26,15 +26,16 @@ GOOD = {
 
 
 class ReviewTests(unittest.TestCase):
-    def problems(self, others=None, **changes):
+    def problems(self, others=(), **changes):
         return reviews.check_review("1.3", others, {**copy.deepcopy(GOOD), **changes})
 
     def test_a_complete_review_is_accepted(self):
         self.assertEqual(self.problems(), [])
-        self.assertEqual(self.problems(others=2, rechecked=["1.1", "1.2"]), [])
-        self.assertEqual(self.problems(others=9, rechecked=["1.1", "1.2", "1.4", "1.5", "1.6"]), [])
-        self.assertTrue(self.problems(others=2, rechecked=["1.1", "1.1"]))
-        self.assertTrue(self.problems(others=9, rechecked=["1.1", "1.2", "1.4", "1.5"]))
+        few, many = ["1.1", "1.2"], ["1.1", "1.2", "1.4", "1.5", "1.6", "1.7"]
+        self.assertEqual(self.problems(others=few, rechecked=few), [])
+        self.assertEqual(self.problems(others=many, rechecked=many[:5]), [])
+        for others, rechecked in [(few, ["1.1", "1.1"]), (many, many[:4]), (few, ["a", "b"]), (few, ["1.1", "2.1"])]:
+            self.assertTrue(self.problems(others=others, rechecked=rechecked))
 
     def test_every_shortcut_is_rejected(self):
         shortcuts = [
@@ -49,7 +50,7 @@ class ReviewTests(unittest.TestCase):
         for change in shortcuts:
             with self.subTest(change=change):
                 self.assertTrue(self.problems(**change))
-        self.assertTrue(self.problems(others=1))
+        self.assertTrue(self.problems(others=["1.1"]))
 
     def test_closed_and_minor_findings_do_not_block(self):
         findings = [{"level": "major", "text": "fixed", "open": False}, {"level": "minor", "text": "name", "open": True}]
@@ -138,6 +139,10 @@ class ReviewTests(unittest.TestCase):
             return reviews.changed_after_review(first, "1.1", reviews.read_history())
         tick = {"docs/reviews/1.1.toml": "x", **self.checklist(["1.1"])}
         self.assertEqual(self.after(tick, {"code.py": "the next item"}, check=check), [])
+
+    def test_a_tick_in_a_merge_is_refused(self):
+        history = [("a", set(), set()), ("", {"1.1"}, {"1.1"})]
+        self.assertEqual(len(reviews.changed_after_review("a", "1.1", history)), 1)
 
     def test_a_reopened_item_keeps_its_gate_open(self):
         def problems(*steps):
@@ -320,7 +325,8 @@ class DocumentTests(unittest.TestCase):
             "[w](https://example.com/wiki/E12#D99) [m](mailto:a@b.c)", '<img src="empty/file.txt" width="9">',
             "`f[a](b)`, ``x ` [a](b)`` and `E99`", "```ice\nf[a](b) // E99 ~~~ `\n```\n", "1. a\n\n   ````\n```\n[a](b)\n   ````\n", "- a\n    - b\n\n        ```\n        [a](b)\n        ```\n",
             "``` sh\n[a](b)\n```\n\n```c++\n[a](b)\n```\n", "- [ ] open\n- [x] done\n\n---\n\n| a |\n|---|\n", "A fact (E1), a choice D1, codes E0001, `E0301` and W0100.",
-            "[a](spec/memory.md)\r\n(E1)\r\n", "0xE0999, AE0999 and E09990 are no codes",
+            "[a](spec/memory.md)\r\n(E1)\r\n", "# Here\r\n[a](#here)\r\n", "text\n```\na\n```\n---\n",
+            "# [Text](spec/memory.md) here\n[a](#text-here)\n", "0xE0999, AE0999 and E09990 are no codes",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.problems(text), [])
@@ -337,7 +343,8 @@ class DocumentTests(unittest.TestCase):
             ("> [r]: missing.md", "1: write links as [text](target), not as"), ("- [^1]: note", "1: write links as [text](target), not"),
             ("a ` tick\n[a](spec/memory.md) ` b", "1: this backtick has no partner"), ("\\` a", "1: do not escape"),
             ("~~~\na\n~~~", "1: write code fences with"), ("```a``` b", None), ("- ```", f"1: {fence}"), ("> ```", f"1: {fence}"),
-            ("```a b\nc", f"1: {fence}"), ("text\n```\n[a](b)", "2: this code fence is not closed"),
+            ("```a b\nc", f"1: {fence}"), ("text\n```\n[a](b)", "2: this code fence is not closed"), ("```\na\n```b\n", "1: this code fence is not closed"),
+            ("# ![x](empty/file.txt) a", "1: a heading starts"), ("<a title=\"`>\" href=\"missing.md\" name=\"`\">", "1: an HTML tag"),
             ("````\n```\n", "1: this code fence is not closed"), ("Title\n---", "2: put an empty line before"),
             ("Title\n===", "2: put an empty line before"), ("## <b>x</b>", "1: a heading starts"), ("## _x_", "1: a heading starts"),
             ("a \\`[x](missing.md) (E99)\\` b", "1: do not escape"), ("[a\\]b]: missing.md", "1: do not escape"),
@@ -375,6 +382,9 @@ class DocumentTests(unittest.TestCase):
                 subprocess.run(["git", *command], cwd=root, check=True)
             (root / "gone").unlink()
             self.assertEqual(set(check_docs.repository_files(root)), {".gitignore", "tracked", "new"})
+
+    def test_documents_everywhere_are_checked(self):
+        self.assertEqual(self.problems("[a](missing.md)", "README.md"), ["README.md:1: missing.md does not exist"])
 
     def test_text_that_is_not_utf_8_is_reported(self):
         self.assertEqual(self.problems(b"\xff\xfe"), ["docs/page.md: is not valid UTF-8"])

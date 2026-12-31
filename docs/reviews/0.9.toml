@@ -38,4 +38,4 @@ honest = '''pass: check_all passed with 100% coverage; no snapshot or assertion 
 [[findings]]
 level = "minor"
 text = '''A test whose name starts with a dot (tests/ui/.x.icy or .x.args) is skipped without a message.'''
-open = true
+open = false  # fixed right after the item was accepted

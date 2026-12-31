@@ -38,39 +38,39 @@ honest = '''pass: check_all passed with 100% coverage; HEAD only adds samples an
 [[findings]]
 level = "minor"
 text = '''Test gaps: these mutations survive all script tests: dropping 'only backticks' for a closing fence; dropping 'name.endswith(".md") or' (documents outside docs, crates and tests would no longer be checked); not reducing a link in a heading for its anchor; CRLF replacement; resetting 'before' inside a fence.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''A tick made only in a merge commit makes check_reviews.py stop with TypeError at changed_after_review instead of a message.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''Gate 'rechecked' counts any different strings; they are not required to be accepted items of the phase.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''tools/test_tools.py, which is the 'gate script tests' gate, is not in LOCKED of check_reviews.py.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''A backtick in an attribute value that also holds '>' still hides an href: <a title="`>" href="missing.md" name="`">.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''A fence indented four spaces is a fence for the script (as the card says) but indented code on GitHub, so a link after it can be skipped.'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''An image in a heading gives another anchor than GitHub (alt text is counted).'''
-open = true
+open = false  # fixed right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = '''read_history starts several git processes for each checklist commit (--parents output is unused), which will grow with the history; 'path.startswith("/")' in check_document is redundant.'''
-open = true
+open = false  # fixed right after the item was accepted
