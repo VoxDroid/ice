@@ -1,47 +1,42 @@
 item = "1.3"
-commit = "e7903fee65223bf2996d927fbb718cb6f2fdeaba"
+commit = "551672b83ff79099ad89be931efdbbc1ff749f9a"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 1.3 to 1.5"
-verdict = "reject"
+reviewer = "Sonnet 5.6, second reviewer of 1.3 to 1.5"
+verdict = "accept"
 gates_passed = true
-broke_on_purpose = 'lexer.rs: removed Otherwise from the continuation words; some_lines_continue_the_last_one failed (32 passed, 1 failed). Undone.'
+broke_on_purpose = '''token.rs: removed Question from may_end_statement; a_line_break_ends_a_statement and the_examples_are_accepted failed. Also made line_end search every time: all 38 tests still passed (16.7 s instead of 1 s), see findings. Both undone.'''
 
 [[attacks]]
-tried = 'Time the release build on a valid one-line list of short texts, 64 KB to 5 MB, and the same with one text per line'
-result = 'One line: 64 KB 31 ms, 256 KB 0.49 s, 1 MB 7.6 s, 5 MB 175 s. One per line: 1 MB 0.12 s. Quadratic.'
+tried = '''Release build on 5 MB files of many shapes: one line of texts or characters, quotes, open quotes, long hex and unicode escapes, comments, blank lines, carriage returns, hidden characters, only bad characters'''
+result = '''All under 0.8 s except 5,242,880 bad characters at 1.25 s. No crash. The old quadratic case (one line of texts) takes 0.3 s.'''
 
 [[attacks]]
-tried = 'Newline rule and tokens: 140,000 damaged samples compared with lark plus insert_separators'
-result = 'No disagreement apart from programs with two separate causes (a lexer error and a syntax error).'
+tried = '''60,000 damaged samples from the examples, the doc samples and dense snippets against lark with insert_separators (seeds 1 to 3)'''
+result = '''No disagreement caused by the lexer or the newline rule. The only difference was the use list with a comma and a semicolon, a parser matter filed under 1.4.'''
 
 [[attacks]]
-tried = 'Normal 5 MB file, 4 MB of comment lines before one token, and 5,242,880 bad characters in one file'
-result = '0.35 s, 54 ms and 1.4 s. No crash.'
+tried = '''Lexer edges: a backslash before CRLF or at the end of the file in an open text, a quote across lines, a NUL byte, a byte order mark, an open text that swallows a closing bracket, t.0.1, a backslash before U+202E'''
+result = '''One coded error with a sensible place each time, except two errors for the backslash before a hidden character. No crash.'''
 
 [criteria]
-complete = 'pass: all words and symbols of grammar.lark are kinds (test the_words_and_symbols_are_those_of_the_grammar), E0001 to E0006 and E0008 are reported; missing number values are a minor finding'
-spec = 'pass: lexer.rs compared with language.md section 2 and the edge table; 140,000 damaged samples compared with lark plus insert_separators showed no token or newline difference'
-wall = 'pass: the code is in lexer.rs and token.rs as the card names; no new word, symbol or error code'
-grounded = 'pass: traced E0003, E0004, E0006, the hidden range U+202A to U+2069 and the newline token list to reference.md, the card and language.md 2.3'
-tests = 'pass: the deliberate break was caught by some_lines_continue_the_last_one; escapes, numbers, quotes and the newline rule have tests'
-safety = 'n/a: the lexer cannot make an unsafe program acceptable, and there is no unsafe Rust'
-errors = 'pass: unclosed text, bad escapes and unknown characters give one coded error with a span; no crash in 140,000 programs'
-simple = 'pass: one small hand-written pass plus one pass for the newline rule, read in full'
-speed = 'fail: Lexer::quoted calls line_end(), which scans to the end of the line for every quote; a valid 5 MB one-line file takes 175 s'
-docs = 'pass: no user-visible command yet, so CHANGELOG.md and as-built.md need no entry'
-honest = 'pass: the commit only adds the 14 files of the new crate; no gate, test or checklist text changed'
+complete = '''pass: every word and symbol of grammar.lark is a kind (test the_words_and_symbols_are_those_of_the_grammar), E0001 to E0006 and E0008 are reported with an error token or, for E0008 in text and comments, beside the token'''
+spec = '''pass: lexer.rs and token.rs read against language.md section 2 and the edge table; the newline token list and the three continuations match 2.3; 60,000 samples show no lexer difference'''
+wall = '''pass: code is in lexer.rs and token.rs as the card names; the commits add no word, symbol or error code'''
+grounded = '''pass: traced E0003, E0006 text, the hidden ranges U+202A-202E and U+2066-2069, the Int endings to the INT terminal, and the newline token list to language.md 2.3'''
+tests = '''pass: the card list is covered (all escapes at lexer/tests.rs line 143, words and literals beside every symbol, each newline condition true and false) and the deliberate break was caught; the weak speed guard is minor'''
+safety = '''n/a: a lexer cannot make an unsafe program acceptable, and ice_syntax has no unsafe Rust'''
+errors = '''pass: all bad inputs tried gave coded errors with places and no crash'''
+simple = '''pass: one hand-written pass and one pass for the newline rule, read in full'''
+speed = '''pass: line_end is cached; 5 MB inputs of many shapes lex and parse in under 1.3 s in release'''
+docs = '''pass: no user-visible command yet, so no changelog or error page is due'''
+honest = '''pass: the fix commit 9215b63 touches only crates/ice_syntax, and that folder is unchanged at 551672b; python tools/check_all.py at 551672b: all gates passed, 38 ice_syntax tests, 100% lines, regions, functions and branches'''
 
 [[findings]]
-level = "major"
-text = 'Lexing is quadratic in line length (lexer.rs quoted() -> line_end()). Repro: const A: List[Str] = [ followed by "a", repeated 1,310,720 times and ] on one line (5 MB): 175 s in release; 1 MB takes 7.6 s.'
+level = "minor"
+text = '''The test many_texts_on_one_line_are_fast does not guard the speed: with `if self.known_line_end <= self.at` replaced by `if true` it still passes, only slower (all tests 16.7 s instead of 1 s). A larger input or a time bound would catch it.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = 'Card 1.3 says a literal value is worked out on request, but only text_value exists; there is nothing for Int or Float values. Item 2.2 (literals and their limits) may be the place; write that down.'
-open = true
-
-[[findings]]
-level = "minor"
-text = 'The card asks every token beside every other symbol; tests only pair symbols with symbols and skip pairs where a longer symbol fits.'
+text = '''Two errors for one cause: a text holding a backslash followed by U+202E gives E0003 and E0008.'''
 open = true

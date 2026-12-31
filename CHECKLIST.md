@@ -23,7 +23,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 
 - [x] 1.1 `ice_base`: file table, spans, line and column lookup, interned names
 - [x] 1.2 `ice_base`: diagnostics with codes, labels, suggestions, plain, coloured and JSON output
-- [ ] 1.3 Lexer: every token, escapes, number limits, the newline rule, error tokens
+- [x] 1.3 Lexer: every token, escapes, number limits, the newline rule, error tokens
 - [ ] 1.4 Parser: types, items and patterns
 - [ ] 1.5 Parser: statements and expressions, with the precedence in the grammar
 - [ ] 1.6 Agreement test: the parser and `grammar.lark` accept and reject the same programs, on all samples and 10,000 generated ones
