@@ -38,4 +38,4 @@ honest = '''pass: the fix commit only adds tests and code in ice_syntax; python 
 [[findings]]
 level = "minor"
 text = '''Test gap: in trait_item (items.rs) a method node that starts after its attributes passes all tests; PLACES has no trait method with an attribute.'''
-open = true
+open = false  # tests added right after the item was accepted
