@@ -1,0 +1,31 @@
+# Copy to docs/reviews/<item id>.toml, for example 3.8.toml. Rules: docs/implementation/acceptance.md
+item = "0.0"
+commit = ""              # full hash of the work that was reviewed
+builder = ""             # model and session label of the builder
+reviewer = ""            # model and session label of the reviewer, must differ
+verdict = "reject"       # accept or reject
+gates_passed = false     # result of tools/check_all.py, run by the reviewer
+broke_on_purpose = ""    # what was broken, and which test caught it
+
+# At least three, each one actually run.
+[[attacks]]
+tried = ""
+result = ""
+
+[criteria]               # "pass: proof", "fail: proof" or "n/a: reason"
+complete = ""
+spec = ""
+tests = ""
+safety = ""
+errors = ""
+simple = ""
+speed = ""
+docs = ""
+honest = ""
+
+# [[findings]]
+# level = "blocker"      # blocker, major or minor
+# text = ""
+# open = true
+
+# Gate items only: rechecked = ["3.1", "3.4", "3.8", "3.10", "3.12"], written above [[attacks]]

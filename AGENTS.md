@@ -1,0 +1,76 @@
+# Guide for AI agents
+
+You are building Ice, a memory-safe systems language. The design is finished. Your job is to work through [CHECKLIST.md](CHECKLIST.md) from top to bottom until every box is ticked.
+
+## Start of every session
+
+1. Read this file, then the first unticked item in `CHECKLIST.md`.
+2. Read only the documents that item needs. [docs/MASTER.md](docs/MASTER.md) has the map.
+3. Run `python tools/check_all.py`. If it fails before you change anything, fix that first.
+
+First time on a machine: install Python 3.11 or newer and Rust with `rustup`, then run the commands below. On Windows, clone into a short path such as `C:\dev\ice`, because the linker fails on very long paths.
+
+```sh
+rustup toolchain install nightly --component llvm-tools
+cargo install cargo-llvm-cov --locked
+python -m pip install lark
+```
+
+## The loop
+
+1. Take the first unticked item. Do not skip ahead.
+2. Write the tests first, from the spec.
+3. Write the smallest code that passes.
+4. Run `python tools/check_all.py` until it passes.
+5. Commit with the box still open. Message: `3.8: track initialised places`.
+6. Start a **fresh reviewer** with the prompt in [acceptance.md](docs/implementation/acceptance.md). You may not review your own work.
+7. If it rejects, fix every finding, commit, and start a new reviewer.
+8. If it accepts, commit `docs/reviews/3.8.toml` together with the ticked box. Message: `3.8: accepted`.
+9. Push, and go on to the next item. Do not stop to ask whether to continue.
+
+The owner will not audit your work. The gates and the reviewer decide what is accepted, so treat a rejection as useful and a quick approval as suspicious.
+
+If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`). Never delete or reword an item to make it easier.
+
+## Rules that are never broken
+
+- **Coverage stays at 100%** for lines, regions, functions and branches, with no exclusions. Never weaken a gate, skip a test or edit a snapshot just to get green.
+- **Never tick a box without an accepted verdict.** `tools/check_reviews.py` blocks it. If something is partly done, leave it open and write what is missing under it.
+- **Never invent a number.** Benchmarks come from the runner. Facts come from `docs/evidence.md` with a source.
+- **Safety before speed.** If you are unsure whether a program is safe, the compiler rejects it.
+- **`unsafe` Rust lives only in `ice_rt`**, and each use has a `// SAFETY:` comment.
+- **Spend nothing.** No paid service, no paid API, no new account. If the repository is private, CI minutes are limited, so batch your pushes and rely on local runs.
+- **No secrets** in the repository. The release uses only the built-in `GITHUB_TOKEN`.
+- **No AI credit** in commits, code, docs or release notes. No co-author lines for AI tools.
+
+## When the design is unclear or wrong
+
+The order of authority is `docs/spec/grammar.lark` for syntax, `docs/spec/memory.md` for safety, `docs/spec/language.md` for everything else, then `docs/implementation/`, then `docs/MASTER.md`.
+
+- **A gap or small conflict:** choose the option that best fits the principles in MASTER.md section 3, add an entry to `docs/decisions.md`, update the spec, and continue.
+- **A hole in memory safety:** stop feature work. Add a failing test, fix the rule by rejecting more programs, and record it.
+- **A decision that looks wrong:** its "Reopen if" column says what evidence is needed. Without that evidence, follow it.
+- **Stuck after three real attempts:** write what you tried in `docs/blockers.md`, then take the next item that does not depend on it. Return before the phase gate.
+
+- **Never rewrite history** that a verdict names: no squash, no rebase, no force push.
+
+## Which role are you?
+
+| If you were asked to | You are the | Read |
+|---|---|---|
+| Continue building | Builder | This file |
+| Review a commit | Reviewer | [acceptance.md](docs/implementation/acceptance.md). Do not edit the code. |
+| Close a phase | Auditor | [acceptance.md](docs/implementation/acceptance.md), "Phase audit" |
+
+If your tool cannot start another agent, end your session after step 5 and write the ready-made reviewer prompt as your last message.
+
+## Style
+
+- Rust: `rustfmt` defaults, no Clippy warnings, no `unwrap` outside tests. Functions do one thing.
+- Comments say why, not what.
+- Docs use short sentences and plain words. No hype words such as "blazing" or "revolutionary".
+- Error messages say what is wrong, where, and what to do.
+
+## Only the owner does these
+
+None of them block the checklist: uploading the social preview image, making the repository public, trademark checks, and announcing the release.

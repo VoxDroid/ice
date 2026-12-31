@@ -1,0 +1,46 @@
+// Liquid while you build it, frozen when you share it.
+use std.system.System
+use std.collections.{List, Map}
+
+struct Index {
+    words: Map[Str, List[Int]]
+    lines: Int
+}
+
+fn build(text: Str) -> Index {
+    var words = Map[Str, List[Int]].new()
+    var line = 0
+    for row in text.lines() {
+        for word in row.split(' ') {
+            words.entry(take word.clone()).or_default().push(line)
+        }
+        line += 1
+    }
+    Index(words: take words, lines: line)
+}
+
+fn main(mut sys: System) ! Error {
+    let text = sys.files.read_text("book.txt")?
+    let index: ice Index = freeze build(text)
+
+    // Each task gets its own handle. The data is never copied and never locked.
+    tasks group {
+        for query in ["frost", "melt", "snow"] {
+            let shared = index.share()
+            let word = query.clone()
+            group.spawn(take || count(shared, word))
+        }
+    }
+}
+
+fn count(index: Index, word: Str) -> Int {
+    match index.words.get(word) {
+        Some(lines) => lines.len()
+        None => 0
+    }
+}
+
+test "count finds every line" {
+    let index = build("ice melts\nice forms")
+    assert(count(index, "ice") == 2)
+}
