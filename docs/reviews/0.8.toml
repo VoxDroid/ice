@@ -1,0 +1,70 @@
+item = "0.8"
+commit = "b07dda8595e6f374f2eb9fe8fe14c22800a36212"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, fresh reviewer of 0.8"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = "Disabled check_codes: 3 unittest failures. Disabled the anchor check: 2 failures. Disabled FENCE: 1 failure. Restored with git checkout."
+
+[[attacks]]
+tried = "Appended to README.md: a stray backtick, blank line, [gone](nope.md) (E999), blank line, another backtick; ran check_docs.py"
+result = "Passed: 'links and codes are right in 38 documents'. The broken link and unknown ID are hidden."
+
+[[attacks]]
+tried = "Temp-folder runs of find_problems: escaped backticks, a line starting ```a```, reference link [x][r], single-quoted title, <no such.md>, html href"
+result = "All returned [] although each points at a missing file."
+
+[[attacks]]
+tried = "Correct Markdown: indented ~~~ fence, unclosed fence, indented code block with f[a](b), a%20b.md, f(1).md, setext and indented headings, <a id>, ## _Emph_"
+result = "All wrongly rejected, for example 'docs/page.md:4: b does not exist' and 's.md has no heading for #title'."
+
+[[attacks]]
+tried = "Added a row | `E0999` | in a new section 99 of reference.md and used E0999 in a file under docs/"
+result = "Passed, although the card requires reference.md section 2 or memory.md section 11."
+
+[[attacks]]
+tried = "Linked to bad_probe.md#x where the target is not valid UTF-8"
+result = "UnicodeDecodeError traceback instead of a message with file and line."
+
+[criteria]
+complete = "fail: broken relative links pass (reference style, quoted titles, stray backticks), see attacks 1 and 2"
+spec = "fail: card says every code is in section 2 or 11; PLACEHOLDERS exempts two, and rows in any section count"
+wall = "fail: hard-wall.md step 3 says do not build option A for now; blockers.md says A is in place; check_reviews.py also edited, not on the card"
+grounded = "pass: traced E0005 and W0004 to reference.md rows, E0314 to memory.md section 11, W0100 to the 9.7 card, the Files list to the 0.8 card"
+tests = "fail: mutations are caught, but no test covers reference links, stray backticks, headings styles, indented fences or the section limit"
+safety = "n/a: documentation checker only, no compiler, runtime or memory.md change"
+errors = "fail: a non UTF-8 link target crashes with UnicodeDecodeError, no place or reason"
+simple = "pass: one 98 line script with small functions, no unused options found on reading tools/check_docs.py"
+speed = "pass: check_docs.py on 38 documents is instant; no speed claim made; anchors are re-read per link"
+docs = "pass: grep of md files shows nothing about check_docs that is false; CHANGELOG lists user features only"
+honest = "fail: known gaps in link detection are not written down, and the card's rule was narrowed by the builder's own exemption"
+
+[[findings]]
+level = "blocker"
+text = "INLINE_CODE spans blank lines and ignores escapes, so 'a ` b\\n\\n[x](missing.md) (E99)\\n\\nc ` d' passes. A line starting ```a``` also opens a false FENCE that hides what follows."
+open = true
+
+[[findings]]
+level = "blocker"
+text = "Option A of the 0.8 question was built while waiting for the owner (PLACEHOLDERS), against hard-wall.md steps 3 and the item text."
+open = true
+
+[[findings]]
+level = "major"
+text = "Broken links pass: [x][r] with [r]: missing.md, [x](missing.md 'T'), [x](missing.md (T)), [x](<no such.md>), <a href=missing.md>."
+open = true
+
+[[findings]]
+level = "major"
+text = "Correct Markdown rejected: f[a](b) in indented ~~~, unclosed or indented code blocks; a%20b.md; f(1).md; ?plain=1; setext, indented, quoted headings; <a id>; #emph for ## _Emph_; links inside HTML comments."
+open = true
+
+[[findings]]
+level = "minor"
+text = "CODE_ROW accepts a code row in any section of reference.md or memory.md, not only sections 2 and 11."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Non UTF-8 link target gives a traceback; [x](Spec/Memory.md) passes on Windows; [x](spec#nothing) on a folder passes; a heading inside an HTML comment counts as an anchor."
+open = true
