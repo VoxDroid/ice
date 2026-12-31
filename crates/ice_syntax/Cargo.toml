@@ -1,0 +1,15 @@
+[package]
+name = "ice_syntax"
+description = "Lexer, parser and syntax tree of the Ice language"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ice_base = { path = "../ice_base" }
+
+[lints]
+workspace = true
