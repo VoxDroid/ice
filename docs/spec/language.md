@@ -61,6 +61,7 @@ let name = user
 | `(A, B)` | Tuple | if all parts do |
 | `[T]` | Contiguous sequence. Only as a parameter or behind `view`. | no |
 | `ice T` | Frozen `T` | no, use `.share()` |
+| `Box[T]` | One owned value on the heap | no |
 | `Option[T]`, `Result[T, E]` | | if all parts do |
 | `fn(A) -> B` | Function or closure parameter | no |
 
@@ -230,3 +231,29 @@ extern "c" {
 ## 11. Tests
 
 `test "name" { }` blocks sit next to the code and run with `ice test`. `assert(a == b)` shows both values when it fails.
+
+## 12. Small questions, settled
+
+| Question | Answer |
+|---|---|
+| Can a type contain itself? | Only through `Box[T]`, `List[T]`, `Map` or `Pool`: `enum Tree { Leaf, Node(Box[Tree], Box[Tree]) }`. Otherwise `E0215`. |
+| Global variables? | No. Only `const`. Shared state is passed in. |
+| Can a name be declared again? | Yes, `let x = ...` may hide an earlier `x`, also in the same block. |
+| Type aliases? | No, except associated types in traits. |
+| Can operators be overloaded? | Only `==` and `!=` through `Equal`, and `<` and the like through `Order`. Not arithmetic. |
+| What is the type of `return`, `fail`, `panic`, `break`? | `Never`, which fits any type. |
+| What does a block without a last expression give? | `Unit` |
+| `if` without `else`? | Has type `Unit`, and its body must too. |
+| What does `loop` give? | The value of its `break`. `while` and `for` always give `Unit`. |
+| Named loops, so `break` can leave two? | No. Put the loops in a function and `return`. |
+| How long is a string literal's life? | The whole program. It never allocates. |
+| What does `main` return? | `Unit`, or `! Error`. A failure prints `error: ...` and exits with 1. |
+| Are tail calls guaranteed? | No. |
+| Order of evaluation in struct and list literals? | As written, left to right. |
+| Can methods be used as values? | Write a closure: `|x| x.name()`. |
+| Comments? | `//` only. `///` before an item is its documentation, in Markdown. No block comments. |
+| Conditional compilation? | `@target(os: "windows")` on an item. Values: `linux`, `macos`, `windows`. Also `arch: "x86_64"` or `"aarch64"`. |
+| Integer division of negatives? | Toward zero: `-7 / 2` is `-3` and `-7 % 2` is `-1`. |
+| Float comparison with `NaN`? | As IEEE 754: `==` is false. Floats have no `Order`. Use `total_compare`. |
+| Unused results? | Ignoring a value that can fail is an error. Ignoring any other value that is not `Unit` is `W0001`. |
+| Which words are reserved? | Every word in quotes in `grammar.lark`. |
