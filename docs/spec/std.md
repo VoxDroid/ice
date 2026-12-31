@@ -15,7 +15,7 @@ Naming: `new` makes an empty value, `with_*` makes one with settings, `is_*` ret
 | Integers | `abs`, `pow(Int)`, `min`, `max`, `clamp`, `checked_add/sub/mul/div`, `count_ones`, `leading_zeros`, `trailing_zeros`, `rotate_left/right`, `to[U]`, `try_to[U]`, `wrap_to[U]`, constants `MIN`, `MAX` |
 | Floats | `abs`, `floor`, `ceil`, `round` (half away from zero), `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan2`, `exp`, `ln`, `log2`, `log10`, `pow`, `mul_add`, `min`, `max`, `is_nan`, `is_finite`, `to_bits`, `from_bits`, `total_compare`, constants `INFINITY`, `NAN`, `EPSILON` |
 | `Char` | `is_digit`, `is_letter`, `is_space`, `to_upper`, `to_lower`, `to_u32`, `from_u32 -> Char?` |
-| Functions | `assert(Bool)`, `panic(Str) -> Never`, `print(Str)` for debugging only: it writes to the error output and `ice build --release` warns about it |
+| Functions | `assert(Bool)`, `panic(Str) -> Never`, `debug(Str)`, which writes to the error output and is rejected by `ice build --release` (`E0216`), so finished programs cannot reach the outside world without a capability |
 
 ## `Str`
 
