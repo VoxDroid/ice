@@ -73,6 +73,14 @@ Every factual claim in these docs points here. All sources were read on 2026-12-
 | E31 | The crate name `ice` is taken on crates.io. | text | [crates.io](https://crates.io/crates/ice) |
 | E32 | Standard GitHub-hosted runners are free for public repositories. Private repositories have an included allowance, and without a payment method, usage stops when it runs out. | text | [GitHub billing docs](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
 
+## The final project
+
+| ID | Fact | Read | Source |
+|---|---|---|---|
+| E33 | **Suave** (`8ba124f`, version 0.9.0) has 91,469 lines of Rust and 920 tests. A text search finds 64 `extern "system"` functions, 5 COM classes, 60 interface casts, 42 thread starts, 101 `static` or `thread_local` lines and 18 uses of system hooks. It uses Direct2D, DirectWrite, DirectComposition, WASAPI, WinHTTP and WinRT. Its licence is GPL-3.0-only. | counted | [VoxDroid/Suave](https://github.com/VoxDroid/Suave) |
+| E34 | Suave's own measurements: 3.3 MB program, 4 MB memory at rest, about 0.1% of one core when idle, 1 to 3 ms of work for a picture at 180 Hz. Its docs warn that they come from one computer and several versions. | text | [performance.md](https://github.com/VoxDroid/Suave/blob/main/docs/performance.md) |
+| E35 | Microsoft publishes machine-readable descriptions of the Windows API as the NuGet packages `Microsoft.Windows.SDK.Win32Metadata` and `Microsoft.Windows.SDK.Contracts`. | package list read | [win32metadata](https://github.com/microsoft/win32metadata) |
+
 ## Raw numbers for E9
 
 AMD Ryzen 5 5600G, Windows 11, `rustc 1.100.0 -C opt-level=3 -C target-cpu=native`, median of 31 samples. The machine was not isolated, so treat small differences as noise.

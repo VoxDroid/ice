@@ -27,7 +27,7 @@ Naming: `new` makes an empty value, `with_*` makes one with settings, `is_*` ret
 
 | Type | Members |
 |---|---|
-| `List[T]` | `new`, `with_capacity(Int)`, `len`, `is_empty`, `capacity`, `push(take T)`, `pop -> T?`, `first`, `last`, `get(Int)` (each `-> maybe view T`), `get_mut(Int) -> maybe mut view T`, `insert(Int, take T)`, `remove(Int) -> T`, `swap_remove(Int) -> T`, `replace(Int, take T) -> T`, `swap(Int, Int)`, `split_at(Int, fn(mut [T], mut [T]))`, `clear`, `truncate(Int)`, `reserve(Int)`, `append(take List[T])`, `extend([T])` for `T: Clone`, `sort`, `sort_by(fn(T, T) -> Ordering)` (both stable), `binary_search(T) -> Int?`, `contains(T)`, `reverse`, `each`, `each_mut`, `chunks(Int) -> each view [T]`, `drain -> each T` |
+| `List[T]` | `new`, `with_capacity(Int)`, `len`, `is_empty`, `capacity`, `push(take T)`, `pop -> T?`, `first`, `last`, `get(Int)` (each `-> maybe view T`), `get_mut(Int) -> maybe mut view T`, `insert(Int, take T)`, `remove(Int) -> T`, `swap_remove(Int) -> T`, `replace(Int, take T) -> T`, `swap(Int, Int)`, `split_at(Int, mut f: fn(mut [T], mut [T]))`, `clear`, `truncate(Int)`, `reserve(Int)`, `append(take List[T])`, `extend([T])` for `T: Clone`, `sort`, `sort_by(fn(T, T) -> Ordering)` (both stable), `binary_search(T) -> Int?`, `contains(T)`, `reverse`, `each`, `each_mut`, `chunks(Int) -> each view [T]`, `drain -> each T` |
 | `Map[K, V]` | `new`, `with_capacity`, `len`, `is_empty`, `get(K) -> maybe view V`, `get_mut(K) -> maybe mut view V`, `contains(K)`, `insert(take K, take V) -> V?`, `at_or_default(take K) -> mut view V`, `remove(K) -> V?`, `clear`, `each -> each view (K, V)`, `keys`, `values`, `values_mut` |
 | `Set[T]` | `new`, `len`, `is_empty`, `insert(take T) -> Bool`, `contains(T)`, `remove(T) -> Bool`, `each`, `clear` |
 | `Columns[T]` | `new`, `with_capacity`, `len`, `push(take T)`, `pop`, `swap`, `clear`, `get(Int) -> T` for `copy` types, `column.NAME -> view [F]`, `column_mut.NAME -> mut view [F]`, and `c[i].NAME` |
@@ -46,7 +46,7 @@ Floats print as the shortest text that reads back as the same number, always wit
 
 ## `std.sync`
 
-`Lock[T]`: `new(take T)`, `with(fn(mut T) -> R) -> R`. Locking it again inside `with` on the same thread panics. `Atomic[T]` for integers and `Bool`: `new`, `load`, `store`, `add`, `swap`, `compare_swap(old, new) -> Bool`. Task groups: `spawn(take fn() ! E)`, `cancel`, `is_cancelled`.
+`Lock[T]`: `new(take T)`, `with(mut f: fn(mut T) -> R) -> R`, and `try_with(mut f: ...) -> R?`, which gives `None` if it is locked. Locking it again inside `with` in the same task panics. `Once[T]`: `new`, `set(take T) -> Bool`, `get -> maybe view T`. `Channel[T]`: `new(Int)` with room for that many, `send(take T) -> Bool`, `receive -> T?` (`None` when closed and empty), `receive_for(Duration) -> T?`, `try_receive -> T?`, `close`. `Atomic[T]` for integers and `Bool`: `new`, `load`, `store`, `add`, `swap`, `compare_swap(old, new) -> Bool`. Task groups: `spawn(take f: once fn() -> R)`, `spawn_thread(take f: once fn() -> R)`, `cancel`, `is_cancelled`, where `R` is `Unit` or a `Result[Unit, E]`. `blocking(mut f: fn() -> R) -> R` marks a long C call, so other tasks keep running. `race`, `timeout(Duration, ...)`.
 
 ## `std.system`
 
@@ -69,3 +69,16 @@ Every capability has an in-memory version for tests.
 - `json.parse(Str) -> Value ! JsonError`, `json.write(Value) -> Str`, `json.decode[T]`, `json.encode`. Follows RFC 8259. Depth limit 128. Duplicate keys: error. Integers up to 64 bits stay exact.
 - `csv.read(Str) -> each List[Str]`, `csv.write`. Follows RFC 4180.
 - `hash.sha256([U8]) -> Array[U8, 32]`.
+
+## `std.ops`, `std.simd`, `std.testing`
+
+- `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`: one method each (`add(Self) -> Self` and so on).
+- `Simd[T, N]` for `N` of 2, 4, 8, 16, 32 and 64: `splat`, `load([T])`, `store(mut [T])`, arithmetic through `std.ops`, `min`, `max`, `equal`, `less` (each gives a `Mask[N]`), `select`, `sum`, `any`, `all`, `bits`. It works on every target and uses the processor's vector instructions where they exist.
+- `testing.check(mut f: fn(mut Tape))`: runs `f` with many random inputs and shrinks a failure to a small one. `Tape`: `int(Int, Int)`, `float`, `text(Int)`, `list(Int, ...)`, `pick([T])`.
+- `testing.explore(start, next, holds)`: visits every reachable state of a small model and reports the shortest path to a state where `holds` is false.
+
+## Official packages
+
+These live in `packages/`, are versioned with Ice, and are added in `ice.toml` like any other. Each one's exact names are written in its `README.md` **before** its code, as the first step of its task card.
+
+`log`, `args`, `regex`, `encoding`, `timezone`, `numbers`, `compress`, `tls`, `web`, `sql`, `media`, `window`, `draw`, `ui`, `gpu`, `terminal`, `service`, `windows`.

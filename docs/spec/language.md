@@ -119,7 +119,7 @@ fn evens(items: [Int]) -> each view Int from items {
 }
 ```
 
-**Closures** are `|x| x + 1`. A plain closure borrows what it uses, so it can only be written as an argument and called or passed on by the function that receives it. `take || ...` takes what it uses, so it can be stored or sent to a task.
+**Closures** are `|x| x + 1`. A plain closure borrows what it uses, so it can only be written as an argument and called or passed on by the function that receives it. `mut |x| ...` is one that changes what it uses. `take || ...` takes what it uses, so it can be stored or sent to a task. [memory.md](memory.md) section 4 has the exact rules. A function type that can fail is written with `Result`: `fn() -> Result[Int, Error]`.
 
 ## 6. Statements and expressions
 
@@ -186,7 +186,8 @@ struct Wrapper[T: Clone + Show, const N: Int] {
 - Each used combination of types is compiled separately. Combinations with identical machine code may be merged.
 - An `impl` must be in the module's package of either the trait or the type. Two that overlap are an error.
 - Method lookup order: the type's own methods, then traits in scope. A tie is an error.
-- `dyn` dispatch is not in 1.0. Use an enum or a closure.
+- `dyn Shape` stands for any type that implements `Shape`, chosen while the program runs. It is allowed only as a parameter (`x: dyn Shape`) and in a `Box[dyn Shape]`. The trait may not have generic methods, `const` parameters or `Self` in a result.
+- `@derive_rule` marks a `const fn` that receives an `ItemInfo` (names, fields, attributes, types as written) and returns Ice source for new `impl` items. It runs in the interpreter without capabilities, sees nothing outside the item, and its result is cached. `ice expand` shows it. This is the only form of user-written code generation.
 
 ## 8. Failure
 
@@ -228,6 +229,34 @@ extern "c" {
 - A package must set `unsafe = true` in `ice.toml` to contain `unsafe`. `ice tree --unsafe` lists such packages.
 - The rules that unsafe code must keep are in [memory.md](memory.md), section 9.
 
+**C and other systems**
+
+```ice
+@link(name: "user32", kind: "system")
+extern "c" {
+    fn MessageBeep(kind: U32) -> I32
+}
+
+@layout(c)
+copy struct Point32 { x: I32, y: I32 }
+
+extern "c" fn on_event(code: I32, data: Pointer[U8]) {
+    // C can call this. A panic in it ends the process, as everywhere.
+}
+```
+
+- `extern "c" fn(I32) -> I32` is the type of a C function pointer. Only named `extern "c"` functions fit it, never closures.
+- `@layout(union)` puts all fields at the same place. Reading one needs `unsafe`.
+- `embed("file")` puts a file's bytes into the program, as a constant `[U8]`.
+
+**Contracts.** `@requires(n > 0)` and `@ensures(result >= n)` on a function are checked in `ice run` and `ice test`. In release builds they are checked only with `--contracts`. They must not have side effects, and they are not proofs.
+
+```ice
+@requires(cents > 0)
+@ensures(result > 0)
+fn with_fee(cents: Int) -> Int { cents + cents / 100 + 1 }
+```
+
 ## 11. Tests
 
 `test "name" { }` blocks sit next to the code and run with `ice test`. `assert(a == b)` shows both values when it fails.
@@ -237,10 +266,10 @@ extern "c" {
 | Question | Answer |
 |---|---|
 | Can a type contain itself? | Only through `Box[T]`, `List[T]`, `Map` or `Pool`: `enum Tree { Leaf, Node(Box[Tree], Box[Tree]) }`. Otherwise `E0215`. |
-| Global variables? | No. Only `const`. Shared state is passed in. |
+| Global variables? | `const` for fixed values. `static` only as described in memory.md section 7. Otherwise pass state in. |
 | Can a name be declared again? | Yes, `let x = ...` may hide an earlier `x`, also in the same block. |
-| Type aliases? | No, except associated types in traits. |
-| Can operators be overloaded? | Only `==` and `!=` through `Equal`, and `<` and the like through `Order`. Not arithmetic. |
+| Type aliases? | `type Name = List[Int]`. It is another name for the same type. |
+| Can operators be overloaded? | Only `==` and `!=` through `Equal`, and `<` and the like through `Order`. Arithmetic goes through the traits `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg` in `std.ops`, for number-like types such as vectors, matrices and decimals. Both sides are read, not taken. |
 | What is the type of `return`, `fail`, `panic`, `break`? | `Never`, which fits any type. |
 | What does a block without a last expression give? | `Unit` |
 | `if` without `else`? | Has type `Unit`, and its body must too. |

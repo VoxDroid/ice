@@ -27,7 +27,7 @@
 
 ### 4.6
 **Read** language.md section 5, memory.md section 4 (plain closures). **Files** `ice_types/src/closures.rs`, `ice_own/src/calls.rs`, `ice_core/src/lower/closures.rs`.
-**Do** Both kinds of closure. A plain one may only be an argument for a parameter without `take`. What it uses joins the overlap check. Finish the test left open in 3.11.
+**Do** All rows of the closure table in memory.md section 4: plain, `mut`, `take`, and `once fn` parameters, with `E0314`. A plain or `mut` one may only be an argument for a parameter without `take`. What it uses joins the overlap check. Finish the test left open in 3.11.
 **Test** Every attack about closures in memory.md section 12. A closure that reads, one that changes, one in another closure, a named function as an argument. **Traps** A function that receives a plain closure cannot store it, not even in a local.
 
 ### 4.7

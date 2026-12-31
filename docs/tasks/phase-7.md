@@ -15,7 +15,7 @@ For all library items: every function in std.md exists with exactly that signatu
 **Read** std.md (`std.system`). **Files** `std/system/`, `ice_rt/src/system/`. **Do** The rest of files, input, output and processes. **Test** One suite for the real and the in-memory version. Large files, partial reads, interrupted calls, folders with 10,000 files, arguments with spaces and quotes on Windows. **Traps** Try again when a system call is interrupted. Never start a shell. File names that are not UTF-8 give an error and never a wrong name.
 
 ### 7.5
-**Read** RFC 9110, RFC 9112, std.md (`std.http`). **Files** `std/net/`, `std/http/`. **Do** TCP, UDP, HTTP/1.1. **Test** Only on this machine, with port 0. Requests in tiny pieces, wrong lengths, both length and chunked, oversized headers, slow clients, line breaks in header values. **Traps** Request smuggling: reject anything unclear. Tests never use the internet.
+**Read** RFC 9110, RFC 9112, std.md (`std.http`). **Files** `std/net/`, `std/http/`. **Do** TCP, UDP, HTTP/1.1. TLS and HTTP/2 come in 10.7 and 10.8. **Test** Only on this machine, with port 0. Requests in tiny pieces, wrong lengths, both length and chunked, oversized headers, slow clients, line breaks in header values. **Traps** Request smuggling: reject anything unclear. Tests never use the internet.
 
 ### 7.6
 **Read** RFC 8259, RFC 4180, std.md. **Files** `std/json/`, `std/csv/`, `ice_types/src/derive.rs`. **Do** Parser, writer, `@derive(Json)`. **Test** The public JSONTestSuite cases (check the licence and note the source). Depth 128 and 129, lone surrogates, numbers at every limit, unknown and missing fields. **Traps** Decide unknown fields from std.md. If it does not say, add it there: ignored by default.
@@ -42,7 +42,7 @@ For all library items: every function in std.md exists with exactly that signatu
 **Read** the TextMate grammar manual, the VS Code extension guide. **Files** `editors/vscode/`, `editors/ice.tmLanguage.json`. **Do** Colours, brackets, comments, and the connection to `ice lsp`. Installable from a local file. **Test** Colour snapshots of all examples. The word list equals the one in the grammar. **Traps** Publishing needs an account, so do not. Few packages, all pinned.
 
 ### 7.14
-**Read** MASTER.md section 3, all specs. **Files** `docs/guide/01-*.md` to `12-*.md`. **Do** Install, first program, values, functions, data, failure, ownership, views, freezing and tasks, generics, projects and tests, `unsafe`. **Test** Every sample runs in CI with its shown output. **Traps** Write for someone who knows one other language, not Rust. No feature that does not exist.
+**Read** MASTER.md section 3, all specs. **Files** `docs/guide/01-*.md` to `12-*.md`. **Do** Install, first program, values, functions, data, failure, ownership, views, freezing and tasks, generics, projects and tests, `unsafe`. Include proof types: a type with a private field that only a checking function can make. **Test** Every sample runs in CI with its shown output. **Traps** Write for someone who knows one other language, not Rust. No feature that does not exist.
 
 ### 7.15
 **Read** acceptance.md. **Files** `docs/reviews/7.15.toml`. **Do** The auditor follows only the guide and builds a small tool with one dependency. **Test** Every step where the guide was wrong or missing is fixed. **Traps** Use an account or container without earlier tools.

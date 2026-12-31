@@ -9,17 +9,19 @@ start: (item (";" item)* ";"?)?
 
 item: attr* "pub"? _decl
 attr: "@" NAME ("(" [args] ")")? ";"?
-_decl: use_decl | fn_decl | struct_decl | enum_decl | trait_decl | impl_decl | const_decl | test_decl | extern_decl
+_decl: use_decl | type_decl | static_decl | fn_decl | struct_decl | enum_decl | trait_decl | impl_decl | const_decl | test_decl | extern_decl
 
 use_decl: "use" NAME ("." NAME)* ("." "{" NAME ("," NAME)* ","? "}")?
 path: NAME ("." NAME)*
 
 const_decl: "const" NAME ":" type "=" expr
+type_decl: "type" NAME generics? "=" type
+static_decl: "static" NAME ":" type "=" expr          // only Once, Lock, Atomic and Channel
 test_decl: "test" STRING block
 extern_decl: "extern" STRING "{" (fn_sig (";" fn_sig)* ";"?)? "}"
 
 // ---- functions ----
-fn_decl: fn_sig block
+fn_decl: ("extern" STRING)? fn_sig block             // extern: can be called from C
 fn_sig: "const"? "unsafe"? "fn" NAME generics? "(" (param ("," param)* ","?)? ")" ("->" ret)? ("!" type)?
 generics: "[" generic ("," generic)* ","? "]"
 generic: NAME (":" bound)?                    // type parameter
@@ -39,10 +41,11 @@ path_type: path ("[" targ ("," targ)* ","? "]")?   // Int, List[Str], Array[F32,
 type: path_type
     | "[" type "]"                            // contiguous sequence, parameter and view position only
     | "ice" type                              // frozen, shareable
+    | "dyn" path_type                         // any type with this trait, parameter and Box only
     | "(" type "," type ("," type)* ","? ")"  // tuple
     | fn_type
 targ: type | INT
-fn_type: "fn" "(" (fn_type_arg ("," fn_type_arg)*)? ")" ("->" type)?
+fn_type: ("once" | "extern" STRING)? "fn" "(" (fn_type_arg ("," fn_type_arg)*)? ")" ("->" type)?
 fn_type_arg: mode? type
 
 // ---- data ----
@@ -70,7 +73,7 @@ stmt: "let" pattern (":" type)? "=" let_init
     | "continue"
     | "defer" block
     | "while" expr block
-    | "par"? "for" "mut"? pattern "in" "mut"? expr block
+    | "par"? "for" "mut"? pattern "in" (expr | "mut" range_expr) block
     | expr
 let_init: expr ("otherwise" block)? | "take" range_expr "otherwise" block          // block must leave the scope
         | "view" expr
@@ -85,7 +88,7 @@ pat_arg: NAME ":" pattern | pattern
 
 // ---- expressions, loosest first ----
 ?expr: lambda | range_expr
-lambda: "take"? "|" (lparam ("," lparam)*)? "|" lambda_body
+lambda: ("take" | "mut")? "|" (lparam ("," lparam)*)? "|" lambda_body
 lparam: mode? NAME (":" type)?
 ?lambda_body: expr | block
 ?range_expr: or_expr | or_expr ".." or_expr | or_expr "..=" or_expr
@@ -111,8 +114,8 @@ MUL_OP: "*%" | "*|" | "*" | "/" | "%"
         | postfix "[" barg ("," barg)* ","? "]"            // index, slice or type arguments
 args: arg ("," arg)* ","?
 arg: NAME ":" arg_value | arg_value
-arg_value: expr | mode range_expr             // so "take |x| ..." is always a taking closure
-barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | fn_type
+arg_value: expr | mode range_expr             // so "take |x| ..." and "mut |x| ..." are always closures
+barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | "dyn" path_type | fn_type
 
 ?primary: literal | NAME | "self"
         | "(" expr ")" | "(" expr "," expr ("," expr)* ","? ")" | "(" ")"

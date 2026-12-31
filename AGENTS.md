@@ -72,7 +72,7 @@ You can do good work here. Keep to these limits:
 - Do one item, or one part of an item, per session. Split it into sub-items first if the card has more than three separate results.
 - Keep changes under about 200 lines before you run the tests and commit.
 - Copy the structure of finished code next to yours.
-- Do not take 3.8 to 3.15, 5.3 to 5.6, 6.3, 6.6 or 8.3 to 8.5 if a stronger model is available. If none is, take them in smaller steps with two reviewers instead of one.
+- Do not take 3.8 to 3.15, 5.3 to 5.6, 6.3, 6.6, 8.5, 8.6, 8.13 or 11.3 to 11.5 if a stronger model is available. If none is, take them in smaller steps with two reviewers instead of one.
 - When you are lost, stop and run `python tools/next_task.py` again.
 
 ## Style

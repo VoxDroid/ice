@@ -71,12 +71,15 @@ Look here before you invent a name, number or format. If it is not here, not in 
 | `E0501` | this cannot run at compile time |
 | `E0502` | compile-time code ran too long |
 | `E0503` | compile-time code stopped: {} |
+| `E0504` | derive rule `{}` made invalid code: {} |
 | `E0601` | this needs `unsafe` |
 | `E0602` | `unsafe` needs a `// SAFETY:` comment |
 | `E0603` | package `{}` does not allow `unsafe` |
 | `E0604` | `ice.toml`: {} |
 | `E0605` | `ice.lock` does not match: {} |
 | `E0606` | no version of `{}` fits: {} |
+| `E0607` | `static` cannot hold {} |
+| `E0608` | target {} does not support {} |
 | `E0701` | cannot read `{}`: {} |
 | `E0702` | cannot write `{}`: {} |
 | `E0703` | no linker found. {} |
@@ -183,6 +186,15 @@ ice = "1.0"             # lowest language version
 license = "MIT"         # optional
 unsafe = false          # optional, default false
 
+[build]                 # optional
+kind = "program"        # program, c-static or c-shared
+size = false            # true: prefer a small program over a fast one
+
+[windows]               # optional
+console = true          # false: no console window
+icon = "app.ico"
+manifest = "app.manifest"
+
 [dependencies]
 json = { git = "https://github.com/user/json", tag = "v1.2.0" }
 local = { path = "../local" }
@@ -221,5 +233,14 @@ sha256 = "64 hex digits"
 | `ice test [FILTER] [--coverage]` | `N passed, N failed` |
 | `ice fmt [--check] [PATHS]` | Nothing, or the names of files that would change |
 | `ice version` | `ice 1.0.0` |
+
+| `ice expand PATH` | Code made by derive rules |
+| `ice lint`, `ice fix` | Warnings, and safe automatic changes |
+| `ice repl` | Interactive session |
+| `ice profile` | Where time and memory go |
+| `ice bind c HEADER`, `ice bind windows NAME...` | Ice declarations for a C header or Windows functions |
+| `ice audit` | Known problems in the packages used |
+
+`ice run --watch` starts again after each change. `--target NAME` builds for another system.
 
 All commands accept `--json`, `--verbose` and `--quiet`. They look for `ice.toml` in the current folder, then in its parents. `ice run FILE.icy` works without a project.

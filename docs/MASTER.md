@@ -10,6 +10,7 @@ This is the whole project in one file: what Ice is, why it should exist, how it 
 | Know what to do next | `python tools/next_task.py`, or [tasks/](tasks/README.md) |
 | Avoid guessing | [implementation/no-guessing.md](implementation/no-guessing.md), [implementation/reference.md](implementation/reference.md) |
 | Look up a library name | [spec/std.md](spec/std.md) |
+| See what Ice must be able to do | [capabilities.md](capabilities.md) |
 | Learn the language | [spec/language.md](spec/language.md), [spec/grammar.lark](spec/grammar.lark) |
 | Understand memory safety | [spec/memory.md](spec/memory.md) |
 | Write the compiler | [implementation/compiler.md](implementation/compiler.md) |
@@ -111,6 +112,7 @@ Blood is the closest rival. It already has checked ownership without lifetimes, 
 - **Frozen is a type**, and a frozen structure has one counter however large it is.
 - **Layout is a container choice**, not a derive.
 - **No effect system.** A function that needs files takes a `Files` parameter.
+- **No `async`.** Tasks are lightweight, so there is only one kind of function (D25).
 
 The parts have ancestors: value semantics from the work behind Hylo (E17, E18), isolated and immutable capabilities from Pony (E19), regions from Verona (E20). The combination is the contribution.
 
@@ -208,10 +210,14 @@ The complete, ordered task list is [CHECKLIST.md](../CHECKLIST.md). When every b
 | 5 Freeze and tasks | `ice T`, tasks, arenas, pools, columns |
 | 6 Release speed | LLVM back end, check removal, benchmarks |
 | 7 Library and tools | Standard library, packages, editor support, documentation |
-| 8 Hardening | Fuzzing, soundness campaign, performance targets |
-| 9 Release | 1.0 built and published by CI |
+| 8 Full language and other systems | C, Windows, COM, WinRT, lightweight tasks, SIMD, derive rules |
+| 9 Platforms and tools | WebAssembly, mobile, small devices, profiler, linter, playground |
+| 10 Official packages | Web, databases, encryption, windows, drawing, UI, graphics card |
+| 11 Hardening | Fuzzing, soundness campaign, performance targets |
+| 12 Release | 1.0 built and published by CI |
+| 13 The final test | [Suave](https://github.com/VoxDroid/Suave), a 91,000-line desktop shell (E33), rebuilt in Ice |
 
-Not in 1.0: async I/O, user macros, garbage collection, exceptions, inheritance, self-hosting, a hosted package registry, GPU code. Each has a reason in [decisions.md](decisions.md).
+[capabilities.md](capabilities.md) compares Ice with every language family and names the item that covers each strength. It also lists the few things Ice leaves out on purpose, and why.
 
 ## 9. Risks
 
@@ -222,7 +228,8 @@ Not in 1.0: async I/O, user macros, garbage collection, exceptions, inheritance,
 | The ownership checker has a hole | A fuzzed safe program fails under a sanitizer | Stop feature work until it is fixed and has a regression test. |
 | The two back ends disagree | A differential test fails | Release blocker. |
 | Blood moves faster | It has a company, many users and a lead | Compete on completeness of safety and on clarity, not on library size. |
-| Scope grows | A task has no checklist item | It waits until after 1.0. |
+| The scope is very large | Phases 8 to 10 start to slip | Phases 0 to 7 already give a usable language. Release them as 0.x, and keep the order. |
+| New ideas arrive | A task has no checklist item | It waits until after 1.0. |
 | Nobody audits the AI's work | Quick approvals with thin proof | Fixed criteria, a fresh reviewer who must attack the change, phase audits and locked gates. See [acceptance.md](implementation/acceptance.md). |
 | Coverage becomes the goal | Tests that run code but check nothing | Mutation testing, see [quality.md](implementation/quality.md). |
 

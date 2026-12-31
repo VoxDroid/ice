@@ -49,6 +49,16 @@ A view must not be stored in a struct field, enum, tuple, collection, `take` clo
 
 **A plain closure follows the same rule.** It may be written only as an argument for a parameter that is not `take`. It cannot be put in a `let`, returned, stored or passed as `take`. A function that receives one may only call it or pass it on in the same way. So a `take f: fn()` parameter always holds a `take` closure or a named function.
 
+**What a closure may change.** Running a closure again while it is still running must never let it change data that the first run is viewing. So there are exactly three kinds:
+
+| Written | May change | Parameter that accepts it |
+|---|---|---|
+| `\|x\| ...` | Nothing it uses from outside | `f: fn(..)` or `mut f: fn(..)` |
+| `mut \|x\| ...` | The outside places it uses | `mut f: fn(..)`, and calling `f` counts as a change to `f` |
+| `take \|x\| ...` | Nothing it holds. Use `Lock`, `Atomic` or `Channel` inside. | `f: fn(..)`, `take f: fn(..)`, and it can be stored |
+
+A `take` closure given straight to a `take f: once fn(..)` parameter may also change and move out what it holds, because calling `f` uses it up. `spawn` takes such a parameter. A breach of this table is `E0314`.
+
 **Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call result. On a place or a view they create views of the parts, and the source is that place. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. A plain `let` without `otherwise` always moves.
 
 Store positions instead: `Span(start, end)`, an index, or a `Key[T]`.
@@ -110,6 +120,9 @@ tasks group {
 - If a task fails, the group asks the others to cancel, waits for them, and then fails with the first error.
 - `par for mut x in mut xs { ... }` gives each thread separate elements. It works only on `[T]`, `List`, `Array`, `Columns` and integer ranges, never on each functions, because only the built-in types guarantee that no element comes twice. The body can change `x`, can read outside places that are `Freezable` and that nobody changes, and cannot write anything else. A loop has `mut` on both the item and the collection, or on neither.
 - `Lock[T]` is used with a closure: `lock.with(|mut value| ...)`. The value cannot leave the closure because of M3.
+- `group.spawn` runs a lightweight task that may move between threads. `group.spawn_thread` starts a thread of its own, for work that blocks or must stay on one thread.
+- `Channel[T]` moves `Sendable` values between tasks. Sending takes the value.
+- `static NAME: T = ...` allows only `Once[T]`, `Lock[T]`, `Atomic[T]` and `Channel[T]`, is never dropped, and is allowed only in packages with `unsafe = true`, because system callbacks need it. Everyone else passes state in.
 - Atomics use sequentially consistent order in 1.0.
 
 ## 8. Arenas and pools
@@ -131,7 +144,8 @@ tasks group {
 2. While a `mut` argument or `mut view` is live, reach its memory only through it.
 3. Never change frozen memory outside `Lock` and `Atomic`.
 4. Never create a value its type does not allow, such as a `Bool` that is 2 or a `Str` that is not UTF-8.
-5. Never let two threads reach the same memory at once if one writes, unless both use atomics.
+5. Never let a C function keep a pointer from a `mut` or read argument after the call. Give it a `Box` turned into a pointer, and turn it back exactly once.
+6. Never let two threads reach the same memory at once if one writes, unless both use atomics.
 
 The list is meant to be complete. Rust has not finalised its aliasing rules (E3), so Ice settles this early, while it is cheap.
 
@@ -165,13 +179,14 @@ Each has a stable code, and the test suite must show each one firing and a simil
 | `E0311` | Value leaves its arena |
 | `E0312` | Missing `mut` or `take` at the call |
 | `E0313` | Changed something that is not `var` or `mut` |
+| `E0314` | Closure changes something its kind does not allow |
 
 ## 12. Attack programs
 
 A hostile review of the first draft found that its rules accepted these programs. The rules above now reject them, or make them stop safely. **Each one must become a test as soon as its features exist**, and new attacks are added here.
 
 ```ice-part
-apply(mut xs, || xs.clear())            // E0302: the closure changes xs
+apply(mut xs, mut || xs.clear())            // E0302: the closure changes xs
 let f = || xs[0]                        // E0305: a plain closure cannot be stored
 for n in lengths(xs) { xs.clear() }     // E0303: xs is borrowed until the loop ends
 
@@ -189,6 +204,10 @@ write_into(mut xs[0], wipe(mut xs))     // accepted, and panics safely on xs[0]
 ```
 
 ```ice
+fn run_twice(mut f: fn(fn())) {
+    f(|| f(|| nothing()))               // E0302: f is used again while it runs
+}
+
 fn escape() -> fn() -> Int {
     arena a {
         var xs = List[Int, a].new()
