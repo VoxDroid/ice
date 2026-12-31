@@ -15,7 +15,7 @@ struct Index { words: Map[Str, Int] }
 fn build(text: Str) -> Index {
     var words = Map[Str, Int].new()
     for word in text.split(' ') {
-        words.entry(take word.clone()).or_default() += 1
+        words.at_or_default(take word.clone()) += 1
     }
     Index(words: take words)
 }

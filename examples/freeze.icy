@@ -12,7 +12,7 @@ fn build(text: Str) -> Index {
     var line = 0
     for row in text.lines() {
         for word in row.split(' ') {
-            words.entry(take word.clone()).or_default().push(line)
+            words.at_or_default(take word.clone()).push(line)
         }
         line += 1
     }

@@ -105,6 +105,7 @@ fn longer(a: Str, b: Str) -> view Str from a, b { if a.len() >= b.len() { a } el
 - A `copy` argument is passed by value.
 - `-> view T from a` returns a view into `a`. The names after `from` are the only places it may point to.
 - `-> maybe view T from a` is for lookups that may find nothing. The body gives `Some(place)` or `None`. The caller can only test it, `match` it, use `otherwise`, or call `.clone()` to get an `Option[T]`.
+- `-> mut view T from a` lends a place to change: `counts.at_or_default(take key) += 1`. A library must not return an object that holds a view, such as the "entry" or "iterator" objects of other languages.
 - `-> each T` and `-> each view T from a` are **each functions**. They `yield` items to a `for` loop, and can only be called in the head of one.
 - Arguments are evaluated left to right. Parameters may have constant defaults, and callers may name arguments.
 - `const fn` can run at compile time. It cannot use capabilities, `unsafe` or tasks. It stops with an error after a step limit.

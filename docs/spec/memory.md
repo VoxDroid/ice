@@ -37,7 +37,9 @@ Two places **overlap** unless they are provably separate:
 | `a[i]` and `a[j]` | Yes, always, except for two different literals |
 | Parts of different enum cases | Yes |
 
-Receivers count as arguments. In `v.push(v.len())`, `copy` arguments are computed before the receiver is borrowed, so it is accepted. For two elements of one list, use `swap(i, j)` or `split_at(i)`.
+Receivers count as arguments. So does everything a plain closure uses: a place it only reads counts as a read argument, and a place it changes counts as a `mut` argument. Passing `mut x` together with a closure that uses `x` is therefore `E0302`.
+
+All argument values are worked out first, from left to right. Only then are places borrowed. So `v.push(v.len())` is accepted, because `v.len()` is already a finished `Int`. For two elements of one list, use `swap(i, j)` or `split_at(i)`.
 
 ## 4. M3: views don't escape
 
@@ -53,7 +55,7 @@ Each view has a set of **sources**, worked out inside one function:
 
 - `view p` has the source `p`.
 - A call returning `view T from a, b` has the sources of the arguments passed for `a` and `b`.
-- An item from an each function has the sources in its `from` list, until the loop ends.
+- A call to an each function borrows **all** of its arguments, in their modes, until the loop ends, because the function is paused and still using them. This also holds for `each T` without a `from` list.
 - A view chosen by `if` or `match` has the sources of every branch.
 
 From its creation to its last use:
