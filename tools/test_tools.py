@@ -26,12 +26,15 @@ GOOD = {
 
 
 class ReviewTests(unittest.TestCase):
-    def problems(self, gate=False, **changes):
-        return reviews.check_review("1.3", gate, {**copy.deepcopy(GOOD), **changes})
+    def problems(self, others=None, **changes):
+        return reviews.check_review("1.3", others, {**copy.deepcopy(GOOD), **changes})
 
     def test_a_complete_review_is_accepted(self):
         self.assertEqual(self.problems(), [])
-        self.assertEqual(self.problems(gate=True, rechecked=["1.1"]), [])
+        self.assertEqual(self.problems(others=2, rechecked=["1.1", "1.2"]), [])
+        self.assertEqual(self.problems(others=9, rechecked=["1.1", "1.2", "1.4", "1.5", "1.6"]), [])
+        self.assertTrue(self.problems(others=2, rechecked=["1.1", "1.1"]))
+        self.assertTrue(self.problems(others=9, rechecked=["1.1", "1.2", "1.4", "1.5"]))
 
     def test_every_shortcut_is_rejected(self):
         shortcuts = [
@@ -46,7 +49,7 @@ class ReviewTests(unittest.TestCase):
         for change in shortcuts:
             with self.subTest(change=change):
                 self.assertTrue(self.problems(**change))
-        self.assertTrue(self.problems(gate=True))
+        self.assertTrue(self.problems(others=1))
 
     def test_closed_and_minor_findings_do_not_block(self):
         findings = [{"level": "major", "text": "fixed", "open": False}, {"level": "minor", "text": "name", "open": True}]
@@ -118,6 +121,24 @@ class ReviewTests(unittest.TestCase):
             with self.subTest(steps=steps):
                 self.assertEqual(changed(*steps), expected)
 
+    def test_a_merge_does_not_hide_the_tick(self):
+        def check(first):
+            def git(*arguments):
+                command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments]
+                subprocess.run(command, cwd=reviews.ROOT, capture_output=True, check=True)
+            git("branch", "side", first)
+            git("add", "-A")
+            git("commit", "-qm", "later work")
+            git("switch", "-q", "side")
+            path = reviews.ROOT / "CHECKLIST.md"
+            path.write_text(path.read_text() + "\nSome words.\n")
+            git("commit", "-qam", "words")
+            git("switch", "-q", "-")
+            git("merge", "-q", "--no-ff", "-m", "merge", "side")
+            return reviews.changed_after_review(first, "1.1", reviews.read_history())
+        tick = {"docs/reviews/1.1.toml": "x", **self.checklist(["1.1"])}
+        self.assertEqual(self.after(tick, {"code.py": "the next item"}, check=check), [])
+
     def test_a_reopened_item_keeps_its_gate_open(self):
         def problems(*steps):
             def check(_):
@@ -132,6 +153,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(problems(both, all_three, gate_over_open), 0)
         self.assertEqual(problems(both, all_three, gate_over_open, {}), 0)
         self.assertEqual(problems(both, all_three), 0)
+        self.assertEqual(problems(one, gate_over_open), 1)  # 1.2 was never accepted
 
     def test_a_made_up_commit_is_rejected(self):
         for commit in ("", "HEAD", "0" * 40):
@@ -297,7 +319,7 @@ class DocumentTests(unittest.TestCase):
             "[a](spec/memory.md#memory-mut--more) [b](spec/memory.md#same-1-1)",
             "[w](https://example.com/wiki/E12#D99) [m](mailto:a@b.c)", '<img src="empty/file.txt" width="9">',
             "`f[a](b)`, ``x ` [a](b)`` and `E99`", "```ice\nf[a](b) // E99 ~~~ `\n```\n", "1. a\n\n   ````\n```\n[a](b)\n   ````\n", "- a\n    - b\n\n        ```\n        [a](b)\n        ```\n",
-            "- [ ] open\n- [x] done\n\n---\n\n| a |\n|---|\n", "A fact (E1), a choice D1, codes E0001, `E0301` and W0100.",
+            "``` sh\n[a](b)\n```\n\n```c++\n[a](b)\n```\n", "- [ ] open\n- [x] done\n\n---\n\n| a |\n|---|\n", "A fact (E1), a choice D1, codes E0001, `E0301` and W0100.",
             "[a](spec/memory.md)\r\n(E1)\r\n", "0xE0999, AE0999 and E09990 are no codes",
         ]:
             with self.subTest(text=text):
@@ -324,6 +346,7 @@ class DocumentTests(unittest.TestCase):
             ("[a\nb](spec/memory.md)", "1: a [ has its ]"), ("## Title ##", "1: a heading starts"), ("## A &#169;", "1: a heading"),
             ("## caf\u00e9", "1: a heading starts"), ("`x`\n---", "2: put an empty line"), ("Title\n---\t", "2: put an empty line"),
             ("<!-- a -->", "1: HTML comments"), ('<img srcset="a.svg">', "1: use src instead"),
+            ("> ## x", "1: a heading starts at the start"), ("<a title=\"`\" href=\"missing.md\" name=\"`\">", "1: an HTML tag has no"),
             ("##x", "1: a heading starts"), ("  ## x", "1: a heading starts"),
             ("[a](spec#same)", "1: docs/spec has no heading for #same"), ("[a](spec/memory.md#hidden)", "1: docs/spec/memory.md has no"),
             ("# Here\n[a](#there)", "2: docs/page.md has no heading for #there"),
@@ -341,6 +364,17 @@ class DocumentTests(unittest.TestCase):
         text = "## 2. Codes\n| `E0001` | text |\n## 3. Other\n| `E0999` | no |\n"
         name = "docs/implementation/reference.md"
         self.assertEqual(self.problems(text, name), [f"{name}:4: E0999 is not a documented code"])
+
+    def test_only_files_of_the_repository_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for name in ("tracked", "new", "ignored", "gone"):
+                (root / name).write_text(name)
+            (root / ".gitignore").write_text("ignored\n")
+            for command in (["init", "-q"], ["add", "tracked", "gone", ".gitignore"]):
+                subprocess.run(["git", *command], cwd=root, check=True)
+            (root / "gone").unlink()
+            self.assertEqual(set(check_docs.repository_files(root)), {".gitignore", "tracked", "new"})
 
     def test_text_that_is_not_utf_8_is_reported(self):
         self.assertEqual(self.problems(b"\xff\xfe"), ["docs/page.md: is not valid UTF-8"])

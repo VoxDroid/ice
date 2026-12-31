@@ -28,8 +28,9 @@ def read_items(text: str) -> list[tuple[bool, str, str]]:
     return [(mark == "x", number, body.strip()) for mark, number, body in ITEM.findall(text)]
 
 
-def check_review(number: str, is_gate: bool, review: dict) -> list[str]:
-    """Return what stops this review from allowing a tick."""
+def check_review(number: str, others: int | None, review: dict) -> list[str]:
+    """Return what stops this review from allowing a tick. For a gate, `others` is the number of other items in its
+    phase that were reviewed."""
     problems = []
     if review.get("item") != number:
         problems.append("`item` does not match the file name")
@@ -57,8 +58,9 @@ def check_review(number: str, is_gate: bool, review: dict) -> list[str]:
             problems.append("a finding has no valid level")
         elif finding.get("open", True) and finding["level"] != "minor":
             problems.append(f"open {finding['level']}: {finding.get('text', '')}")
-    if is_gate and not review.get("rechecked"):
-        problems.append("a gate needs `rechecked` items")
+    needed = min(5, others or 0)
+    if len(set(review.get("rechecked", []))) < needed:
+        problems.append(f"a gate needs {needed} different `rechecked` items")
     return problems
 
 
@@ -99,23 +101,30 @@ def git(*arguments: str) -> list[str]:
     return result.stdout.split("\n")[:-1]
 
 
-def read_history() -> list[tuple[str, set[str]]]:
-    """For each commit that changed the checklist, oldest first: the items that were ticked. The last entry, with
-    an empty commit, is the working tree."""
-    commits = git("rev-list", "--reverse", "HEAD", "--", "CHECKLIST.md")
-    texts = [(commit, "\n".join(git("show", f"{commit}:CHECKLIST.md"))) for commit in commits]
-    texts.append(("", (ROOT / "CHECKLIST.md").read_text(encoding="utf-8")))
-    return [(commit, {number for done, number, _ in read_items(text) if done}) for commit, text in texts]
+def read_history() -> list[tuple[str, set[str], set[str]]]:
+    """For each commit that changed the checklist, oldest first: the items that were ticked before and after it. The
+    last entry, with an empty commit, is the working tree. Merges are left out: they only join what others did."""
+    def ticked(text: str) -> set[str]:
+        return {number for done, number, _ in read_items(text) if done}
+    def at(commit: str) -> set[str]:
+        known = commit and git("ls-tree", "--name-only", commit, "CHECKLIST.md")
+        return ticked("\n".join(git("show", f"{commit}:CHECKLIST.md"))) if known else set()
+    history = []
+    for line in git("rev-list", "--reverse", "--topo-order", "--no-merges", "--parents", "HEAD", "--", "CHECKLIST.md"):
+        commit, *_ = line.split()
+        parent = git("rev-list", "--parents", "-1", commit)[0].split()[1:]
+        history.append((commit, at(parent[0] if parent else ""), at(commit)))
+    return [*history, ("", at("HEAD"), ticked((ROOT / "CHECKLIST.md").read_text(encoding="utf-8")))]
 
 
-def last_change(history: list[tuple[str, set[str]]], number: str, ticked: bool) -> int | None:
+def last_change(history: list[tuple[str, set[str], set[str]]], number: str, ticked: bool) -> int | None:
     """The place in the history where the box was last ticked, or last opened again."""
-    states = [False, *(number in done for _, done in history)]
-    changes = [place for place in range(len(history)) if states[place] != ticked and states[place + 1] == ticked]
+    changes = [place for place, (_, before, after) in enumerate(history)
+               if (number in before) != ticked and (number in after) == ticked]
     return changes[-1] if changes else None
 
 
-def check_reopened(items: list[tuple[bool, str, str]], history: list[tuple[str, set[str]]]) -> list[str]:
+def check_reopened(items: list[tuple[bool, str, str]], history: list[tuple[str, set[str], set[str]]]) -> list[str]:
     """A gate may stay ticked over an open item only if the item was opened again after the gate was closed."""
     problems = []
     for position, (done, gate, body) in enumerate(items):
@@ -123,12 +132,12 @@ def check_reopened(items: list[tuple[bool, str, str]], history: list[tuple[str, 
             continue
         for is_done, number, _ in items[:position]:
             opened = last_change(history, number, ticked=False)
-            if not is_done and opened is not None and opened <= last_change(history, gate, ticked=True):
-                problems.append(f"{gate} is ticked but {number} was opened again and is not accepted")
+            if not is_done and (opened is None or opened <= last_change(history, gate, ticked=True)):
+                problems.append(f"{gate} is ticked but {number} is not accepted")
     return problems
 
 
-def changed_after_review(commit: str, number: str, history: list[tuple[str, set[str]]]) -> list[str]:
+def changed_after_review(commit: str, number: str, history: list[tuple[str, set[str], set[str]]]) -> list[str]:
     """What changed between the reviewed commit and the tick that counts now, which is the last one."""
     tick = history[last_change(history, number, ticked=True)][0]
     # Without --no-renames, a file moved to docs/reviews/ would hide that it is gone from its old place.
@@ -195,7 +204,8 @@ def main(arguments: list[str]) -> int:
         except tomllib.TOMLDecodeError as error:
             problems.append(f"{number}: {error}")
             continue
-        found = check_review(number, body.startswith("**Gate:**"), review)
+        phase = [n for d, n, _ in items if d and n not in FOUNDING and n != number and n.split(".")[0] == number.split(".")[0]]
+        found = check_review(number, len(phase) if body.startswith("**Gate:**") else None, review)
         if not commit_is_known(review.get("commit", "")):
             found.append("`commit` is not a full hash in this branch's history")
         elif number not in BEFORE_THE_CHANGE_RULE:

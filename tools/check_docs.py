@@ -11,11 +11,12 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FENCE = re.compile(r" *(`{3,})[\w-]*")
+FENCE = re.compile(r" *(`{3,}) *[^\s`]*")
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 LINK = re.compile(r"\]\(([^()\[\]<>\"'\\\s]+)\)|\b(?:href|src)=\"([^()\[\]<>\"'\\\s]+)\"")
 # Forms that are not used here, and what to write instead.
 REJECTED = [
+    (re.compile(r"^ *(?:> *)+#+ "), "a heading starts at the start of a line, not in a quote"),
     (re.compile(r"<!--"), "HTML comments are not used"),
     (re.compile(r"\bsrcset\b", re.I), "use src instead of srcset"),
     (re.compile(r"~~~"), "write code fences with backticks"),
@@ -27,6 +28,7 @@ REJECTED = [
     (re.compile(r"^#+(?![# ])|^ +#+ |^#.*(?:[<\\]|&#?\w+;|(?<!\w)_|[^#\s].*#\s*$|[^\x20-\x7e])"),
      "a heading starts with # and a space, does not end with #, and is plain ASCII without HTML or _emphasis_"),
 ]
+TAG_WITH_BACKTICK = re.compile(r"<[a-z][^<>`]*`[^<>]*\b(?:href|src)\s*=", re.I)
 UNDERLINE = re.compile(r"^\s*(=+|-+)\s*$")
 ESCAPE = re.compile(r"(?<!\\)(?:\\\\)*\\`")  # an odd number of backslashes before a backtick
 ESCAPED_BRACKET = re.compile(r"\\[\[\]]")
@@ -54,6 +56,8 @@ def read_lines(text: str) -> tuple[list[str], list[tuple[int, str]]]:
             continue
         if ESCAPE.search(line) or ESCAPED_BRACKET.search(INLINE_CODE.sub("", line)):
             problems.append((number, "do not escape backticks and brackets, use inline code"))
+        if TAG_WITH_BACKTICK.search(line):
+            problems.append((number, "an HTML tag has no backticks"))
         shown = INLINE_CODE.sub(lambda match: " " * len(match.group()), line)
         rest = LINK.sub("] ", shown)  # so that [text](target): more is not taken for a definition
         problems += [(number, advice) for pattern, advice in REJECTED if pattern.search(rest)][:1]
@@ -121,12 +125,16 @@ def find_problems(files: dict[str, bytes]) -> list[str]:
     return problems
 
 
+def repository_files(root: pathlib.Path) -> dict[str, bytes]:
+    """Files that are tracked, or new and not ignored."""
+    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    listed = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
+    return {name: (root / name).read_bytes() for name in listed.split("\0") if name and (root / name).is_file()}
+
+
 def main() -> int:
     sys.stdout.reconfigure(errors="backslashreplace")  # the console may not know every character of a file name
-    # Files that are in the repository, or would be added to it.
-    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
-    listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")
-    files = {name: (ROOT / name).read_bytes() for name in listed.split("\0") if name and (ROOT / name).is_file()}
+    files = repository_files(ROOT)
     problems = find_problems(files)
     print("\n".join(problems) or f"links and codes are right in {sum(n.endswith('.md') for n in files)} documents")
     return int(bool(problems))
