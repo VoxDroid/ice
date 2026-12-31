@@ -1,0 +1,142 @@
+// The Ice grammar, version 0.1. This file is NORMATIVE for syntax.
+// It is an executable Lark grammar (LALR(1)). Check it with: python tools/check_grammar.py
+// LALR(1) with no conflicts means every valid program has exactly one parse tree.
+//
+// Newlines: before parsing, the lexer turns some newlines into ";".
+// The rule is in docs/spec/language.md, section 2.3.
+
+start: (item (";" item)* ";"?)?
+
+item: attr* "pub"? _decl
+attr: "@" NAME ("(" [args] ")")? ";"?
+_decl: use_decl | type_decl | static_decl | fn_decl | struct_decl | enum_decl | trait_decl | impl_decl | const_decl | test_decl | extern_decl
+
+use_decl: "use" NAME ("." NAME)* ("." "{" NAME ("," NAME)* ","? "}")?
+path: NAME ("." NAME)*
+
+const_decl: "const" NAME ":" type "=" expr
+type_decl: "type" NAME generics? "=" type
+static_decl: "static" NAME ":" type "=" expr          // only Once, Lock, Atomic and Channel
+test_decl: "test" STRING block
+extern_decl: "extern" STRING "{" (fn_sig (";" fn_sig)* ";"?)? "}"
+
+// ---- functions ----
+fn_decl: ("extern" STRING)? fn_sig block             // extern: can be called from C
+fn_sig: "const"? "unsafe"? "fn" NAME generics? "(" (param ("," param)* ","?)? ")" ("->" ret)? ("!" type)?
+generics: "[" generic ("," generic)* ","? "]"
+generic: NAME (":" bound)?                    // type parameter
+       | "const" NAME ":" type                // compile-time value parameter
+bound: type ("+" type)*
+param: mode? "self"
+     | mode? NAME ":" type ("=" expr)?
+mode: "mut" | "take"
+ret: type
+   | "maybe"? "mut"? "view" type "from" from_name ("," from_name)*   // a view, or perhaps none
+   | "each" type                                                      // values for a "for" loop
+   | "each" "mut"? "view" type "from" from_name ("," from_name)*
+from_name: NAME | "self"
+
+// ---- types ----
+path_type: path ("[" targ ("," targ)* ","? "]")?   // Int, List[Str], Array[F32, 16]
+type: path_type
+    | "[" type "]"                            // contiguous sequence, parameter and view position only
+    | "ice" type                              // frozen, shareable
+    | "dyn" path_type                         // any type with this trait, parameter and Box only
+    | "(" type "," type ("," type)* ","? ")"  // tuple
+    | fn_type
+targ: type | INT
+fn_type: ("once" | "extern" STRING)? "fn" "(" (fn_type_arg ("," fn_type_arg)*)? ")" ("->" type)?
+fn_type_arg: mode? type
+
+// ---- data ----
+struct_decl: "copy"? "struct" NAME generics? "{" (field (_fsep field)* _fsep?)? "}"
+field: attr* "pub"? NAME ":" type
+_fsep: "," | ";"
+enum_decl: "copy"? "enum" NAME generics? "{" variant (_fsep variant)* _fsep? "}"
+variant: NAME ("(" vfield ("," vfield)* ","? ")")?
+vfield: NAME ":" type | type
+trait_decl: "trait" NAME generics? (":" bound)? "{" (trait_item (";" trait_item)* ";"?)? "}"
+trait_item: "type" NAME (":" bound)? | fn_sig | fn_decl
+impl_decl: "impl" generics? path_type ("for" type)? "{" (impl_item (";" impl_item)* ";"?)? "}"
+impl_item: "type" NAME "=" type | "pub"? fn_decl
+
+// ---- statements ----
+block: "{" (stmt (";" stmt)* ";"?)? "}"
+stmt: "let" pattern (":" type)? "=" let_init
+    | "var" NAME (":" type)? "=" expr
+    | expr ASSIGN_OP expr
+    | expr "=" expr
+    | "return" expr?
+    | "fail" expr
+    | "yield" expr
+    | "break" expr?
+    | "continue"
+    | "defer" block
+    | "while" expr block
+    | "par"? "for" "mut"? pattern "in" (expr | "mut" range_expr) block
+    | expr
+let_init: expr ("otherwise" block)? | "take" range_expr "otherwise" block          // block must leave the scope
+        | "view" expr
+        | "mut" "view" expr
+ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
+
+pattern: single_pattern ("|" single_pattern)*
+single_pattern: "_" | literal | "-" INT
+              | path ("(" pat_arg ("," pat_arg)* ","? ")")?
+              | "(" pattern "," pattern ("," pattern)* ")"
+pat_arg: NAME ":" pattern | pattern
+
+// ---- expressions, loosest first ----
+?expr: lambda | range_expr
+lambda: ("take" | "mut")? "|" (lparam ("," lparam)*)? "|" lambda_body
+lparam: mode? NAME (":" type)?
+?lambda_body: expr | block
+?range_expr: or_expr | or_expr ".." or_expr | or_expr "..=" or_expr
+?or_expr: and_expr | or_expr "or" and_expr
+?and_expr: not_expr | and_expr "and" not_expr
+?not_expr: cmp_expr | "not" not_expr
+?cmp_expr: bor_expr | bor_expr CMP_OP bor_expr            // comparisons do not chain
+CMP_OP: "==" | "!=" | "<=" | ">=" | "<" | ">"
+?bor_expr: bxor_expr | bor_expr "|" bxor_expr
+?bxor_expr: band_expr | bxor_expr "^" band_expr
+?band_expr: shift_expr | band_expr "&" shift_expr
+?shift_expr: add_expr | shift_expr SHIFT_OP add_expr
+SHIFT_OP: "<<" | ">>"
+?add_expr: mul_expr | add_expr ADD_OP mul_expr | add_expr "+" mul_expr | add_expr "-" mul_expr
+ADD_OP: "+%" | "-%" | "+|" | "-|"                          // wrapping, saturating
+?mul_expr: unary | mul_expr MUL_OP unary
+MUL_OP: "*%" | "*|" | "*" | "/" | "%"
+?unary: postfix | "-" unary | "~" unary | "freeze" unary | "thaw" unary
+?postfix: primary
+        | postfix "." (NAME | INT)
+        | postfix "?"
+        | postfix "(" [args] ")"
+        | postfix "[" barg ("," barg)* ","? "]"            // index, slice or type arguments
+args: arg ("," arg)* ","?
+arg: NAME ":" arg_value | arg_value
+arg_value: expr | mode range_expr             // so "take |x| ..." and "mut |x| ..." are always closures
+barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | "dyn" path_type | fn_type
+
+?primary: literal | NAME | "self"
+        | "(" expr ")" | "(" expr "," expr ("," expr)* ","? ")" | "(" ")"
+        | "[" (expr ("," expr)* ","?)? "]"
+        | if_expr | match_expr
+        | "loop" block | "unsafe" block | "do" block
+        | "arena" NAME block | "tasks" NAME block
+if_expr: "if" cond block ("else" (if_expr | block))?
+cond: expr | "let" pattern "=" subject
+subject: expr | "take" range_expr            // views the parts of a place, or moves them out with "take"
+match_expr: "match" subject "{" match_arm (_fsep match_arm)* _fsep? "}"
+match_arm: pattern ("if" expr)? "=>" (expr | block | jump)
+jump: "return" expr? | "fail" expr | "break" | "continue"
+
+literal: INT | FLOAT | STRING | CHAR | "true" | "false"
+
+NAME: /[A-Za-z_][A-Za-z0-9_]*/
+FLOAT.2: /[0-9][0-9_]*\.[0-9][0-9_]*([eE][+-]?[0-9]+)?(f32|f64)?/
+INT: /0x[0-9a-fA-F_]+|0b[01_]+|[0-9][0-9_]*([iu](8|16|32|64))?/
+STRING: /"(\\.|[^"\\\n])*"/
+CHAR: /'(\\.[^']*|[^'\\\n])'/
+COMMENT: /\/\/[^\n]*/
+%ignore COMMENT
+%ignore /[ \t\r\n]+/

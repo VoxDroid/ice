@@ -1,0 +1,26 @@
+enum ParseError {
+    Empty
+    BadDigit(at: Int, found: U8)
+    TooLarge
+}
+
+pub fn parse_u32(text: Str) -> U32 ! ParseError {
+    if text.is_empty() { fail ParseError.Empty }
+    var value = 0u32
+    for i in 0..text.len() {
+        let byte = text.byte(i)
+        if byte < 48u8 or byte > 57u8 {
+            fail ParseError.BadDigit(at: i, found: byte)
+        }
+        value = value
+            .checked_mul(10u32)
+            .and_then(|v| v.checked_add((byte - 48u8).to[U32]()))
+            .or_fail(ParseError.TooLarge)?
+    }
+    value
+}
+
+test "rejects a value that does not fit" {
+    let result = parse_u32("4294967296")
+    assert(result.is_error())
+}

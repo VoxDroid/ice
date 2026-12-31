@@ -95,7 +95,7 @@ One function at a time, using only the signatures of the functions it calls.
 1. **Initialised places.** Forward data flow over place paths. Each place is full, empty or maybe. Join of full and empty is maybe. Reports `E0301`, `E0307`, `E0308`, `E0313`. Turns maybe-drops into `drop_if` with a flag.
 2. **Liveness.** Backward data flow for each view local, giving its last uses.
 3. **Sources.** Forward data flow. Each view maps to a set of places. Join is union. Calls use the `from` list. Repeat until nothing changes.
-4. **Conflicts.** At each write, move, drop, `yield` or new `mut view` of a place, look for a live view whose sources overlap it. At each read or new `view`, look for a live `mut view` that overlaps it. Reports `E0303`, `E0304`.
+4. **Conflicts.** First replace a place that starts at a view by the sources of that view. At each write, move, drop, `yield` or new `mut view` of a place, look for a live view whose sources overlap it. At each read or new `view`, look for a live `mut view` that overlaps it. Reports `E0303`, `E0304`.
 5. **Calls.** Compare the sources of every `mut` and `take` argument with those of every other argument, including what plain closures use. Reports `E0302`, `E0312`, `E0314`.
 6. **Escapes.** Check stores, captures, returns and yields. Reports `E0305`, `E0306`, `E0310`, `E0311`.
 

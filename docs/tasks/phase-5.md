@@ -60,5 +60,10 @@
 **Do** Count lines without comments, and count uses of `Lock`, `Pool` and `.clone()`. Write down each place where M3 forced a detour. Compare with "Reopen if" and record the numbers. If a decision should change, that is a blocker for the owner.
 **Test** The counting script is in `tools/`, and its output is in the entry. **Traps** Report the numbers even if they look bad.
 
+### 5.12.1
+**Read** task 3.16.1. **Files** `fuzz/ownership/`, `tests/own/found/`.
+**Do** Teach the generator generics, traits, `dyn`, all closure kinds, `freeze`, cells, tasks, `par for`, arenas, pools and columns. The interpreter runs tasks in an order chosen from the seed and reports two tasks that touch the same memory when one writes.
+**Test** As in 3.16.1, for the rules added since. **Traps** As in 3.16.1.
+
 ### 5.13
 **Read** acceptance.md. **Files** `docs/reviews/5.13.toml`. **Do** All examples and apps on three systems. The auditor writes a new 200-line program using only the docs, and records each problem. **Test** Each problem is fixed or is an open minor finding. **Traps** Do not copy from the examples.

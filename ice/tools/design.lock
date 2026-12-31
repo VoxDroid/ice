@@ -1,0 +1,41 @@
+{
+ "files": {
+  "AGENTS.md": "817c4ae4b8364ff80736e07b8a63ba334e39cf797c4b29493c3d42841d677c74",
+  "docs/capabilities.md": "8844df1fb777f78838a58b32dff9d7dbfcb9ffb0aae7dee6f3936c01b82e18c3",
+  "docs/decisions.md": "5d8fb65beef1d483da117796d1580bfa0caceceb7ab63c090572ee441107f4cb",
+  "docs/implementation/acceptance.md": "b46245cfe99fd1a8fdc42298a61309ead0710779eb849f56090ccfdc5284649e",
+  "docs/implementation/compiler.md": "c69d95720b43537ce930263e7eceda6e65ae6d0436027c2fbb6a62720412d517",
+  "docs/implementation/hard-wall.md": "ba169103a2200dffedb4b0faac19d05d5825fa1a4fd393ee7d085b9cec4f46e1",
+  "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
+  "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
+  "docs/implementation/reference.md": "4bc6474286472b2445b4d58f251d73986810b3547c04ff4aa89fc4d8cfc57ad6",
+  "docs/MASTER.md": "bbe713401728bf73ccfd23fba10a01c6c90d692604720a096f7325d30df8de89",
+  "docs/spec/grammar.lark": "0f5f7365496bb76ed6d9ed5121a9c47e214cf6bbff7950d39b17237a116f17c4",
+  "docs/spec/language.md": "86d9bb1c1ffb8f8a92db5c41002a37c7d0c63973f32830e774a2ddfff12f0272",
+  "docs/spec/memory.md": "11899bae326bd7a87c6e9c766d414ccf648ca1907db0cf1f9cbab5a16d2cc058",
+  "docs/spec/std.md": "aa392f063fc01c5a475592f7b6eb6f9d22fec5d5285ff829bb8297e83bfab9d1",
+  "docs/tasks/phase-0.md": "ed49c35efb64709439f4d44ba8bb011f119dd94b17a0340be25ec77018436a19",
+  "docs/tasks/phase-1.md": "30033bdcbac4d7ad1f46405e9dd438489d721eeed7583c5b6f40c925d9b9acb4",
+  "docs/tasks/phase-10.md": "c64e8bda5bf0275d25bb4e05cf2a607ee70b0a88731575d580abc702ee52ca6c",
+  "docs/tasks/phase-11.md": "53b1df721ab83ab03f3e2e6892f91f87f646d59468cb707ab26a0849ef9f8bf8",
+  "docs/tasks/phase-12.md": "7b92779305021567f4c832457fcc55420df33efbdd802daaf033e306a64ddcef",
+  "docs/tasks/phase-13.md": "bdd21e928e9a98c2ece3457805a6f4ac607a28800d778e0eeb19a80bbe8e61dd",
+  "docs/tasks/phase-2.md": "8d2b24a08132111257c17d6591f39e2c6ca6ea68a0326db91e0b464ee9c91344",
+  "docs/tasks/phase-3.md": "0285cfa3c41f03871860edc95c874144b1982b932b575a502528034c36c47284",
+  "docs/tasks/phase-4.md": "c69580a1d078d8e8677f29a3ac9c0f077b16563cae4ea1e71997ca01224be1de",
+  "docs/tasks/phase-5.md": "cafee4def948d4d0f4df99595307be691aa0ec5edeab04db0d20acd909667bed",
+  "docs/tasks/phase-6.md": "8d2d8b192238d15d8e71d48c11493e6b7260cf6432fff38a9151b56226f1a265",
+  "docs/tasks/phase-7.md": "e03f657f12309a4b733cddfae3aea029544699ed3b495e23af0a6317ba815684",
+  "docs/tasks/phase-8.md": "6c3d6b3825789c3c62158137cec956256ccfbe4bf1ce851675ca293233d22716",
+  "docs/tasks/phase-9.md": "4b99d6af54ddfb7562408a71db6fca3251964614d3f32df04018c2ded1cf2c1a",
+  "docs/tasks/README.md": "c4234f5f048bbc8211a57632dc9950e504df86b4963f487910dcff8967b355b9",
+  "tools/check_design.py": "8b2a34a7d681c9f78715fdfe475ba29c46281951d888e0352cc1b94876dd25ee"
+ },
+ "reasons": [
+  "design agreed with the owner on 2026-12-31",
+  "closed two holes: arena values behind dyn, and cells other than Lock and Atomic",
+  "fixed seven gaps found by a plan review: build order, constants, drop flags, panics, symbols, message format",
+  "listed the benchmark runner and lint crates",
+  "closed six memory holes found by a second hostile review"
+ ]
+}

@@ -223,7 +223,7 @@ struct Wrapper[T: Clone + Show, const N: Int] {
 - An `impl` of a trait has exactly the functions of the trait, with the same signatures, and may leave out those with a body. Otherwise `E0404`.
 - An `impl` must be in the module's package of either the trait or the type. Two that overlap are an error.
 - Method lookup order: the type's own methods, then traits in scope. A tie is an error.
-- `dyn Shape` stands for any type that implements `Shape`, chosen while the program runs. It is allowed only as a parameter (`x: dyn Shape`) and in a `Box[dyn Shape]`. The trait may not have generic methods, `const` parameters or `Self` in a result.
+- `dyn Shape` stands for any type that implements `Shape`, chosen while the program runs. It is allowed only as a parameter (`x: dyn Shape`) and in a `Box[dyn Shape]`. The trait, and every trait it demands, may not have generic methods, `const` parameters, associated types, functions without `self`, or `Self` anywhere except as the receiver (`E0112`).
 - `@derive_rule` marks a `const fn` that receives an `ItemInfo` (names, fields, attributes, types as written) and returns Ice source for new `impl` items. It runs in the interpreter without capabilities, sees nothing outside the item, and its result is cached. `ice expand` shows it. This is the only form of user-written code generation.
 
 ## 8. Failure
@@ -284,7 +284,7 @@ extern "c" fn on_event(code: I32, data: Pointer[U8]) {
 ```
 
 - `extern "c" fn(I32) -> I32` is the type of a C function pointer. Only named `extern "c"` functions fit it, never closures.
-- `@layout(union)` puts all fields at the same place. Reading one needs `unsafe`.
+- `@layout(union)` puts all fields at the same place. Every field must have a copy type (`E0112`). Reading, viewing, matching or passing a field as `mut` needs `unsafe`.
 - `embed("file")` puts a file's bytes into the program and gives a view of them that is always valid: `let icon = view embed("icon.png")` is a `view [U8]`. The path is a literal, relative to the source file.
 
 **Contracts.** `@requires(n > 0)` and `@ensures(result >= n)` on a function are checked in `ice run` and `ice test`. In release builds they are checked only with `--contracts`. They must not have side effects, and they are not proofs.

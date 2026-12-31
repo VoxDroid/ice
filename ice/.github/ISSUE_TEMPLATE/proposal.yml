@@ -1,0 +1,15 @@
+name: Language proposal
+description: Suggest a change to the language
+labels: [proposal]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: The problem, description: Show real code that is hard to write today. }
+    validations: { required: true }
+  - type: textarea
+    id: change
+    attributes: { label: The change, and what it gives up }
+    validations: { required: true }
+  - type: input
+    id: decision
+    attributes: { label: Which decision in docs/decisions.md it affects }

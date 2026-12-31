@@ -70,6 +70,7 @@
   "3.14": "22b6772893c8ee3ebc84df210f2bd105b70e4b49fdfe7c8cc37724562cff19ab",
   "3.15": "437a38ad1088cc297dad32eb75e6a78db81eadf15234b966325fe216f2ae6140",
   "3.16": "7012665d82a5b4c95d3d02a1740a0b0380839ff8b1750db2220359d541e89f16",
+  "3.16.1": "d21d5c0f94fe85d41b130e13bdf0bd87b703b0c3491107fa476fe69169b0080a",
   "3.17": "66f6c48e28b02e5d9245a90b714ade2331ffe59ec58ac6fb1496ebc54a0b0fe7",
   "4.1": "36354553446dab1d7eef9d590a757b14a6bd6dd2a364ec9e9951b3362a1526b7",
   "4.2": "32f0d9dbc6b9f00a3dbec113277223ca9cfb98d236596c246c022770457234ef",
@@ -96,6 +97,7 @@
   "5.10": "82609f09fde96700600db24cd9473822256e144f64be50b31b8d90e0110c73af",
   "5.11": "9e8947a06b742311a718e776f73238e142577658f09dbbeae421dfb4c8fe1b05",
   "5.12": "28bdc62a9eaa3e74193d4991cf19ae4973cd4e4b00b8955cb9fb4aa734530c0b",
+  "5.12.1": "d158d9013c73f2c5cd82f68b07240ab0376b546ee472ead33192d86a7cb639e4",
   "5.13": "cb7b5c40a71a10d135086f28bace2f26f0329a9f866a2f272f08232b29ac46d9",
   "6.1": "48ab6e6da0f2f0c6e70f3e6b8c21d5c05b70422fa25713ed8b90f16779e90536",
   "6.2": "90a5ca23fda2993d101ba8fd5b79d073227ae7b9a80e2014c83b44fa9c418818",
@@ -222,6 +224,7 @@
   "0.8: added the document check to the gates",
   "0.7: the dependency check also verifies where crates come from",
   "0.8: stricter docs check after a rejected review; check_all refuses ICE_UPDATE",
-  "design audit: reviews now cover later changes, gates stop everything, docs use plain Markdown, venv setup"
+  "design audit: reviews now cover later changes, gates stop everything, docs use plain Markdown, venv setup",
+  "added early safety fuzzing: 3.16.1 and 5.12.1"
  ]
 }

@@ -83,6 +83,11 @@ This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.m
 **Read** quality.md section 1. **Files** `tests/mutants.md`.
 **Do** `cargo mutants -p ice_own -p ice_core`. Add tests until every mutant is caught or explained. **Test** Save the summary line in the review. **Traps** Long run: use `--shard` to split it. "Timeout" counts as caught, "unviable" does not count at all.
 
+### 3.16.1
+**Read** memory.md, compiler.md sections 4 and 5. **Files** `fuzz/ownership/`, `tests/own/found/`.
+**Do** A generator that writes small well-typed programs from a seed, with every feature of this phase: moves, views of views, `mut view`, patterns, loops, each functions, `defer`, boxes, lists. Half of them it leaves safe, and in the other half it makes one change that breaks a rule, such as moving earlier, clearing during a view or leaving out a `clone`. Each program that the checker accepts runs in the interpreter, which checks every access. 100,000 programs from a fixed seed run in the normal gates if they take under a minute, otherwise as many as fit.
+**Test** Switch off each rule of `ice_own` in turn: the fuzzer must then find an accepted program with an invalid access. This shows that it can find the holes that people miss. **Traps** An accepted program with an invalid access stops all other work: make the checker reject it, save it in `tests/own/found/`, and log a blocker with the rule that is missing. A safe program that is rejected is logged too.
+
 ### 3.17
 **Read** acceptance.md. **Files** `docs/reviews/3.17.toml`.
 **Do** Run all run tests in the interpreter with leak checks. The auditor also writes 20 new programs that try to break ownership. **Test** Zero leaks, zero invalid accesses, no wrong acceptance. **Traps** The 20 programs must not be variations of existing tests.
