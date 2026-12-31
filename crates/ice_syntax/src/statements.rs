@@ -28,14 +28,11 @@ const ASSIGNMENTS: &[TokenKind] = &[
 impl Parser<'_> {
     pub(crate) fn block(&mut self) -> Parsed {
         let start = self.here();
-        let mut deepest = self.depth;
         let mut is_closed = false;
         let statements = self.within([LeftBrace, RightBrace], |parser| {
             let mut statements = Vec::new();
             while parser.kind() != Some(RightBrace) {
-                parser.deepest = parser.depth;
                 statements.push(parser.stmt()?);
-                deepest = deepest.max(parser.deepest);
                 is_closed = false;
                 if parser.kind() != Some(Semicolon) {
                     break;
@@ -46,7 +43,6 @@ impl Parser<'_> {
             }
             Ok(statements)
         })?;
-        self.deepest = deepest;
         let statements = self.tree.add_list(&statements);
         Ok(self.add(Node::Block { statements, is_closed }, start))
     }
@@ -70,9 +66,7 @@ impl Parser<'_> {
             Some(While) => {
                 self.skip();
                 let condition = self.expr()?;
-                let deepest = self.deepest;
                 let body = self.block()?;
-                self.deepest = deepest.max(self.deepest);
                 Statement::While { condition, body }
             }
             Some(Par | For) => self.for_stmt()?,
@@ -134,9 +128,7 @@ impl Parser<'_> {
         } else {
             self.expr()?
         };
-        let deepest = self.deepest;
         let body = self.block()?;
-        self.deepest = deepest.max(self.deepest);
         Ok(Statement::For { parallel, mutable, pattern, changes, over, body })
     }
 

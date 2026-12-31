@@ -20,32 +20,17 @@ impl Parser<'_> {
         let public = self.eat(Pub);
         let item = match self.kind() {
             Some(Use) => self.use_decl()?,
-            Some(Type) => {
-                let (name, generics) = self.head()?;
-                self.expect(Equal)?;
-                let target = Some(self.r#type()?);
-                Item::TypeName { name, generics, bounds: List::default(), target }
-            }
-            Some(Static) => {
-                let (name, declared, value) = self.constant()?;
-                Item::Static { name, declared, value }
-            }
-            Some(Const) if self.kind_after(1) == Some(TokenKind::Name) => {
-                let (name, declared, value) = self.constant()?;
-                Item::Const { name, declared, value }
-            }
+            Some(Type) => self.type_decl()?,
+            Some(Static) => self.static_decl()?,
+            Some(Const) if !matches!(self.kind_after(1), Some(Fn | Unsafe)) => self.const_decl()?,
             Some(Extern) if self.kind_after(2) == Some(LeftBrace) => self.extern_decl()?,
-            Some(Const | Extern | Unsafe | Fn) => self.function(Some(true))?,
+            Some(Const | Extern | Unsafe | Fn) => self.fn_decl()?,
             Some(Copy) if self.kind_after(1) == Some(Enum) => self.enum_decl()?,
             Some(Copy | Struct) => self.struct_decl()?,
             Some(Enum) => self.enum_decl()?,
             Some(Trait) => self.trait_decl()?,
             Some(Impl) => self.impl_decl()?,
-            Some(Test) => {
-                self.skip();
-                let name = self.expect(Text)?;
-                Item::Test { name, body: self.block()? }
-            }
+            Some(Test) => self.test_decl()?,
             _ => return Err(self.fail("an item")),
         };
         Ok(self.add(Node::Item { attributes, public, item }, start))
@@ -54,22 +39,54 @@ impl Parser<'_> {
     fn attributes(&mut self) -> Parsed<List> {
         let mut attributes = Vec::new();
         while self.kind() == Some(At) {
-            let start = self.skip();
-            let name = self.name()?;
-            let has_arguments = self.kind() == Some(LeftParen);
-            let arguments = if has_arguments { self.args()? } else { List::default() };
-            attributes.push(self.add(Node::Attribute { name, arguments }, start));
-            self.eat(Semicolon);
+            attributes.push(self.attr()?);
         }
         Ok(self.tree.add_list(&attributes))
     }
 
+    fn attr(&mut self) -> Parsed {
+        let start = self.skip();
+        let name = self.name()?;
+        let has_arguments = self.kind() == Some(LeftParen);
+        let arguments = if has_arguments { self.args()? } else { List::default() };
+        let attribute = self.add(Node::Attribute { name, arguments }, start);
+        self.eat(Semicolon);
+        Ok(attribute)
+    }
+
+    fn type_decl(&mut self) -> Parsed<Item> {
+        let (name, generics) = self.head()?;
+        self.expect(Equal)?;
+        let target = Some(self.r#type()?);
+        Ok(Item::TypeName { name, generics, bounds: List::default(), target })
+    }
+
+    fn static_decl(&mut self) -> Parsed<Item> {
+        let (name, declared, value) = self.constant()?;
+        Ok(Item::Static { name, declared, value })
+    }
+
+    fn const_decl(&mut self) -> Parsed<Item> {
+        let (name, declared, value) = self.constant()?;
+        Ok(Item::Const { name, declared, value })
+    }
+
+    fn test_decl(&mut self) -> Parsed<Item> {
+        self.skip();
+        let name = self.expect(Text)?;
+        Ok(Item::Test { name, body: self.block()? })
+    }
+
     fn use_decl(&mut self) -> Parsed<Item> {
         self.skip();
+        self.in_chain(Self::use_path)
+    }
+
+    fn use_path(&mut self) -> Parsed<Item> {
         let mut path = vec![self.name_node()?];
         let mut names = None;
         while names.is_none() && self.kind() == Some(Dot) {
-            self.one_step(self.depth + path.len() - 1)?;
+            self.step()?;
             self.skip();
             if self.kind() != Some(LeftBrace) {
                 path.push(self.name_node()?);
@@ -111,7 +128,7 @@ impl Parser<'_> {
         let functions = self.within(BRACES, |parser| {
             parser.entries(RightBrace, &[Semicolon], true, &|parser| {
                 let start = parser.here();
-                let item = parser.function(Some(false))?;
+                let item = parser.fn_sig()?;
                 let attributes = List::default();
                 Ok(parser.add(Node::Item { attributes, public: false, item }, start))
             })
@@ -119,13 +136,18 @@ impl Parser<'_> {
         Ok(Item::Extern { abi, functions: self.tree.add_list(&functions) })
     }
 
-    /// A function that must have a body, must not have one, or may have one.
-    fn function(&mut self, has_body: Option<bool>) -> Parsed<Item> {
-        let abi = if has_body != Some(false) && self.eat(Extern) {
-            Some(self.expect(Text)?)
-        } else {
-            None
-        };
+    fn fn_decl(&mut self) -> Parsed<Item> {
+        self.function(Some(true))
+    }
+
+    fn fn_sig(&mut self) -> Parsed<Item> {
+        self.function(Some(false))
+    }
+
+    /// A function that must have a body, cannot have one, or may have one.
+    fn function(&mut self, body: Option<bool>) -> Parsed<Item> {
+        let abi =
+            if body != Some(false) && self.eat(Extern) { Some(self.expect(Text)?) } else { None };
         let constant = self.eat(Const);
         let is_unsafe = self.eat(Unsafe);
         self.expect(Fn)?;
@@ -137,8 +159,9 @@ impl Parser<'_> {
         let parameters = self.limited(&parameters, MAX_PARTS, "parameters")?;
         let result = if self.eat(TokenKind::Arrow) { Some(self.ret()?) } else { None };
         let error = if self.eat(Bang) { Some(self.r#type()?) } else { None };
-        let wanted = has_body.unwrap_or(self.kind() == Some(LeftBrace));
-        let body = if wanted { Some(self.block()?) } else { None };
+        // Only a function with a body can be `extern`.
+        let has_body = body.unwrap_or(abi.is_some() || self.kind() == Some(LeftBrace));
+        let body = if has_body { Some(self.block()?) } else { None };
         Ok(Item::Function {
             abi,
             constant,
@@ -293,7 +316,7 @@ impl Parser<'_> {
 
     fn vfield(&mut self) -> Parsed {
         let start = self.here();
-        let name = self.name_before_colon();
+        let name = self.name_before_colon()?;
         let declared = self.r#type()?;
         Ok(self.add(Node::CaseField { name, declared }, start))
     }
@@ -347,7 +370,7 @@ impl Parser<'_> {
         }
         let attributes = self.attributes()?;
         let public = self.eat(Pub);
-        let item = self.function(Some(true))?;
+        let item = self.fn_decl()?;
         Ok(self.add(Node::Item { attributes, public, item }, start))
     }
 }

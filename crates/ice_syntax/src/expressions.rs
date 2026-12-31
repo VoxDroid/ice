@@ -99,32 +99,35 @@ impl Parser<'_> {
         Ok(self.expression(Expression::Range { first: Some(first), last, inclusive }, start))
     }
 
-    /// Reads operators of one level of [`LEVELS`] and of all tighter ones.
-    fn binary(&mut self, level: usize) -> Parsed {
+    /// Reads operators of one level of [`LEVELS`] and of all tighter ones. One loop handles them all, so that
+    /// nested code needs little stack.
+    fn binary(&mut self, loosest: usize) -> Parsed {
+        self.in_chain(|parser| parser.binary_chain(loosest))
+    }
+
+    fn binary_chain(&mut self, loosest: usize) -> Parsed {
         let start = self.here();
-        if level == COMPARISON_LEVEL && self.kind() == Some(Not) {
-            self.skip();
+        let mut left = if loosest <= COMPARISON_LEVEL && self.eat(Not) {
             let operand = self.deeper(|parser| parser.binary(COMPARISON_LEVEL))?;
-            return Ok(self.expression(Expression::Unary { operator: Not, operand }, start));
-        }
-        let Some(operators) = LEVELS.get(level) else { return self.unary() };
-        let mut left = self.binary(level + 1)?;
-        let mut deepest = self.deepest;
+            self.expression(Expression::Unary { operator: Not, operand }, start)
+        } else {
+            self.unary()?
+        };
         let mut compared = false;
-        while let Some(operator) = self.kind().filter(|kind| operators.contains(kind)) {
-            if compared {
+        while let Some(operator) = self.kind() {
+            let level = LEVELS.iter().position(|operators| operators.contains(&operator));
+            let Some(level) = level.filter(|&level| level >= loosest) else { break };
+            if compared && level == COMPARISON_LEVEL {
                 let here = self.here();
                 let message = "comparisons cannot be chained".to_string();
                 return Err(self.report(Code::E0104, here, message));
             }
             compared = level == COMPARISON_LEVEL;
-            deepest = self.one_step(deepest)?;
+            self.step()?;
             self.skip();
             let right = self.binary(level + 1)?;
-            deepest = deepest.max(self.deepest);
             left = self.expression(Expression::Binary { operator, left, right }, start);
         }
-        self.deepest = deepest;
         Ok(left)
     }
 
@@ -139,11 +142,14 @@ impl Parser<'_> {
     }
 
     fn postfix(&mut self) -> Parsed {
+        self.in_chain(Self::postfix_chain)
+    }
+
+    fn postfix_chain(&mut self) -> Parsed {
         let start = self.here();
         let mut object = self.primary()?;
-        let mut deepest = self.deepest;
         while let Some(Dot | Question | LeftParen | LeftBracket) = self.kind() {
-            deepest = self.one_step(deepest)?;
+            self.step()?;
             let next = match self.kind() {
                 Some(LeftParen) => {
                     let arguments = self.args()?;
@@ -174,10 +180,8 @@ impl Parser<'_> {
                     Expression::Try(object)
                 }
             };
-            deepest = deepest.max(self.deepest);
             object = self.expression(next, start);
         }
-        self.deepest = deepest;
         Ok(object)
     }
 
@@ -186,12 +190,12 @@ impl Parser<'_> {
         let entries = self.within([LeftParen, RightParen], |parser| {
             parser.entries(RightParen, &[Comma], true, &Self::arg)
         })?;
-        self.limited(&entries, MAX_PARTS, "arguments")
+        Ok(self.tree.add_list(&entries))
     }
 
     fn arg(&mut self) -> Parsed {
         let start = self.here();
-        let name = self.name_before_colon();
+        let name = self.name_before_colon()?;
         let mode = if self.is_marked_lambda() { Mode::Read } else { self.mode() };
         let value = if mode == Mode::Read { self.expr()? } else { self.range_expr()? };
         Ok(self.add(Node::Argument { name, mode, value }, start))
@@ -234,7 +238,6 @@ impl Parser<'_> {
 
     fn primary(&mut self) -> Parsed {
         let start = self.here();
-        self.deepest = self.depth;
         let node = match self.kind() {
             Some(Int | Float | Text | Char | True | False) => {
                 self.skip();
@@ -251,7 +254,7 @@ impl Parser<'_> {
                 })?;
                 Expression::List(self.tree.add_list(&entries))
             }
-            Some(If) => return self.if_expr(),
+            Some(If) => return self.in_chain(Self::if_expr),
             Some(Match) => self.match_expr()?,
             Some(Loop | Unsafe | Do) => {
                 let word = self.kind().unwrap_or(Do);
@@ -293,11 +296,10 @@ impl Parser<'_> {
     fn if_expr(&mut self) -> Parsed {
         let start = self.here();
         let (condition, body) = self.branch()?;
-        let mut deepest = self.deepest;
         let mut more = Vec::new();
         let mut otherwise = None;
         while otherwise.is_none() && self.kind() == Some(Else) {
-            deepest = self.one_step(deepest)?;
+            self.step()?;
             self.skip();
             if self.kind() == Some(If) {
                 let start = self.here();
@@ -306,9 +308,7 @@ impl Parser<'_> {
             } else {
                 otherwise = Some(self.block()?);
             }
-            deepest = deepest.max(self.deepest);
         }
-        self.deepest = deepest;
         // `else if` is an `if` inside the `else`, so the last one is finished first.
         for (start, condition, body) in more.into_iter().rev() {
             otherwise = Some(self.expression(Expression::If { condition, body, otherwise }, start));
@@ -319,11 +319,8 @@ impl Parser<'_> {
     /// `if`, a condition and a block.
     fn branch(&mut self) -> Parsed<(NodeId, NodeId)> {
         self.skip();
-        let condition = self.cond()?;
-        let deepest = self.deepest;
-        let body = self.block()?;
-        self.deepest = deepest.max(self.deepest);
-        Ok((condition, body))
+        let condition = self.deeper(Self::cond)?;
+        Ok((condition, self.block()?))
     }
 
     fn cond(&mut self) -> Parsed {
@@ -347,39 +344,31 @@ impl Parser<'_> {
 
     fn match_expr(&mut self) -> Parsed<Expression> {
         self.skip();
-        let (mode, subject) = self.subject()?;
-        let mut deepest = self.deepest;
+        let (mode, subject) = self.deeper(Self::subject)?;
         let arms = self.within([LeftBrace, RightBrace], |parser| {
             let mut arms = vec![parser.match_arm()?];
-            deepest = deepest.max(parser.deepest);
             while matches!(parser.kind(), Some(Comma | Semicolon)) {
                 parser.skip();
                 if parser.kind() == Some(RightBrace) {
                     break;
                 }
                 arms.push(parser.match_arm()?);
-                deepest = deepest.max(parser.deepest);
             }
             Ok(arms)
         })?;
-        self.deepest = deepest;
         Ok(Expression::Match { mode, subject, arms: self.tree.add_list(&arms) })
     }
 
     fn match_arm(&mut self) -> Parsed {
         let start = self.here();
-        self.deepest = self.depth;
         let pattern = self.pattern()?;
         let guard = if self.eat(If) { Some(self.expr()?) } else { None };
-        let mut deepest = self.deepest;
         self.expect(FatArrow)?;
         let body = match self.kind() {
             Some(LeftBrace) => self.block()?,
             Some(Return | Fail | Break | Continue) => self.jump()?,
             _ => self.expr()?,
         };
-        deepest = deepest.max(self.deepest);
-        self.deepest = deepest;
         Ok(self.add(Node::Arm { pattern, guard, body }, start))
     }
 

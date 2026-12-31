@@ -1,6 +1,8 @@
 //! What all parts of the parser share: reading tokens, lists, and reporting what is wrong.
 //!
-//! There is one function for each rule of `docs/spec/grammar.lark`, with the same name.
+//! There is one function for each rule of `docs/spec/grammar.lark`, with the same name. Three things differ: the
+//! rules for operators are one function, `binary`. A rule for a list of alternatives in one place, such as
+//! `literal` or `jump`, may be part of the function that needs it. `from_name` is called `name_or_self`.
 
 use ice_base::{Code, Diagnostic, FileId, FileTable, Label, Sink, Span};
 
@@ -49,7 +51,7 @@ pub(crate) struct Parser<'a> {
     /// The brackets that are open here.
     open: Vec<Span>,
     pub(crate) depth: usize,
-    /// The depth of the deepest token in the expression that was read last.
+    /// The depth of the deepest token since the last chain began. See [`Parser::in_chain`].
     pub(crate) deepest: usize,
     pub(crate) tree: Tree,
     sink: &'a mut Sink,
@@ -118,14 +120,16 @@ impl Parser<'_> {
     }
 
     /// Reads `name:` if both stand here, and returns the name.
-    pub(crate) fn name_before_colon(&mut self) -> Option<Span> {
-        let found =
-            self.kind() == Some(TokenKind::Name) && self.kind_after(1) == Some(TokenKind::Colon);
-        found.then(|| {
-            let name = self.skip();
-            self.skip();
-            name
-        })
+    pub(crate) fn name_before_colon(&mut self) -> Parsed<Option<Span>> {
+        let is_word = |kind| {
+            kind == TokenKind::Name || TokenKind::WORDS.iter().any(|&(word, _)| word == kind)
+        };
+        if self.kind_after(1) != Some(TokenKind::Colon) || !self.kind().is_some_and(is_word) {
+            return Ok(None);
+        }
+        let name = self.name()?;
+        self.skip();
+        Ok(Some(name))
     }
 
     /// A name as a node.
@@ -182,15 +186,26 @@ impl Parser<'_> {
     fn enter(&mut self) -> Parsed<()> {
         self.check_depth(self.depth + 1)?;
         self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
         Ok(())
     }
 
     /// Reports a depth that is over the limit. In a chain such as `a.b.c`, each step counts as a level for
     /// what stands before it.
-    /// The depth after one more step in a chain.
-    pub(crate) fn one_step(&mut self, deepest: usize) -> Parsed<usize> {
-        self.check_depth(deepest + 1)?;
-        Ok(deepest + 1)
+    /// Reads a chain, such as `a + b + c` or `a.b.c`, whose steps call [`Parser::step`]. Each step puts everything
+    /// that was read since the start of the chain one level deeper.
+    pub(crate) fn in_chain<T>(&mut self, chain: impl FnOnce(&mut Self) -> Parsed<T>) -> Parsed<T> {
+        let outside = std::mem::replace(&mut self.deepest, self.depth);
+        let result = chain(self);
+        self.deepest = self.deepest.max(outside);
+        result
+    }
+
+    /// One more step in a chain.
+    pub(crate) fn step(&mut self) -> Parsed<()> {
+        self.check_depth(self.deepest + 1)?;
+        self.deepest += 1;
+        Ok(())
     }
 
     fn check_depth(&mut self, depth: usize) -> Parsed<()> {
@@ -207,13 +222,15 @@ impl Parser<'_> {
         symbol: TokenKind,
         entry: &dyn Fn(&mut Self) -> Parsed,
     ) -> Parsed<Vec<NodeId>> {
-        let mut entries = vec![entry(self)?];
-        while self.kind() == Some(symbol) {
-            self.check_depth(self.depth + entries.len())?;
-            self.skip();
-            entries.push(entry(self)?);
-        }
-        Ok(entries)
+        self.in_chain(|parser| {
+            let mut entries = vec![entry(parser)?];
+            while parser.kind() == Some(symbol) {
+                parser.step()?;
+                parser.skip();
+                entries.push(entry(parser)?);
+            }
+            Ok(entries)
+        })
     }
 
     /// Reads a pair of brackets with something inside.

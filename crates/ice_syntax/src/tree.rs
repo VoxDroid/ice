@@ -335,6 +335,11 @@ impl Tree {
         self.nodes[id.0 as usize].1
     }
 
+    /// All nodes with their places. A node stands after all of its parts.
+    pub fn nodes(&self) -> impl Iterator<Item = (&Node, Span)> {
+        self.nodes.iter().map(|(node, span)| (node, *span))
+    }
+
     /// Returns the nodes of a list.
     #[must_use]
     pub fn list(&self, list: List) -> &[NodeId] {

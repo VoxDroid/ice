@@ -10,6 +10,12 @@ fn run(text: &str) -> (String, Vec<String>) {
     (dump(&tree, &files), errors_of(sink))
 }
 
+/// Runs a test with the stack that the compiler gives its threads. Test threads have only 2 MiB.
+fn with_stack(test: fn()) {
+    let thread = std::thread::Builder::new().stack_size(8 * 1024 * 1024).spawn(test);
+    thread.expect("a thread can start").join().expect("the test passes");
+}
+
 fn errors_of(sink: Sink) -> Vec<String> {
     let show = |diagnostic: Diagnostic| {
         let span = diagnostic.place.expect("every error has a place").span;
@@ -159,7 +165,12 @@ fn messages_name_what_is_needed() {
         ("use a use b", "E0101@6..9 expected `;`, found `use`"),
         ("use fn", "E0103@4..6 `fn` is a reserved word"),
         ("use a.view", "E0103@6..10 `view` is a reserved word"),
-        ("const 1", "E0101@6..7 expected `fn`, found a number"),
+        ("const 1", "E0101@6..7 expected a name, found a number"),
+        ("const self: Int = 1", "E0103@6..10 `self` is a reserved word"),
+        ("const type: Int = 1", "E0103@6..10 `type` is a reserved word"),
+        ("enum E { A(type: Int) }", "E0103@11..15 `type` is a reserved word"),
+        ("trait T { extern \"c\" fn f() }", "E0101@28..29 expected `{`, found `}`"),
+        ("trait T { extern fn f() {} }", "E0101@17..19 expected a text, found `fn`"),
         ("const A Int", "E0101@8..11 expected `:`, found a name"),
         ("const A: Int", "E0101@12..12 expected `=`, found the end of the file"),
         ("const A: Int =", "E0101@14..14 expected an expression, found the end of the file"),
@@ -220,6 +231,10 @@ fn what_comes_before_an_error_is_kept() {
 
 #[test]
 fn nesting_has_a_limit() {
+    with_stack(nesting_has_a_limit_inside);
+}
+
+fn nesting_has_a_limit_inside() {
     let nested = |[left, right]: [&str; 2], count: usize| {
         format!("type A = {}B{}", left.repeat(count), right.repeat(count))
     };
@@ -252,7 +267,6 @@ fn lists_have_limits() {
         ("struct S { ", "a: B", " }", "fields", 255),
         ("enum E { A(", "B", ") }", "fields", 255),
         ("enum E { ", "A", " }", "cases", 65_535),
-        ("fn f() { a(", "b", ") }", "arguments", 255),
         ("fn f() { (", "b", ") }", "parts in this tuple", 255),
         ("fn f() { |", "b", "| c }", "parameters", 255),
     ] {
@@ -328,6 +342,8 @@ fn bad_patterns_are_reported() {
         ("a |", "E0101@3..3 expected a pattern, found the end of the file"),
         ("a.1", "E0101@2..3 expected a name, found a number"),
         ("A()", "E0101@2..3 expected a pattern, found `)`"),
+        ("A(if: b)", "E0103@2..4 `if` is a reserved word"),
+        ("A(1: b)", "E0101@3..4 expected `)`, found `:`"),
         ("A(b c)", "E0101@4..5 expected `)`, found a name"),
         ("A(b, +)", "E0101@5..6 expected a pattern, found `+`"),
         ("(a)", "E0101@2..3 expected `,`, found `)`"),
@@ -541,6 +557,16 @@ fn bad_code_is_explained() {
         ("par a", "E0101@4 expected `for`, found a name"),
         ("for a b", "E0101@6 expected `in`, found a name"),
         ("fail", "E0101@5 expected an expression, found `}`"),
+        ("f(type: 1)", "E0103@2 `type` is a reserved word"),
+        ("defer a", "E0101@6 expected `{`, found a name"),
+        ("loop a", "E0101@5 expected `{`, found a name"),
+        ("unsafe a", "E0101@7 expected `{`, found a name"),
+        ("do a", "E0101@3 expected `{`, found a name"),
+        ("while a b", "E0101@8 expected `{`, found a name"),
+        ("for a in b c", "E0101@11 expected `{`, found a name"),
+        ("arena a b", "E0101@8 expected `{`, found a name"),
+        ("tasks a b", "E0101@8 expected `{`, found a name"),
+        ("match a b", "E0101@8 expected `{`, found a name"),
         ("a..", "E0101@4 expected an expression, found `}`"),
     ] {
         assert_eq!(code_error(text), message, "{text}");
@@ -549,6 +575,10 @@ fn bad_code_is_explained() {
 
 #[test]
 fn chains_and_brackets_in_code_have_a_limit() {
+    with_stack(chains_and_brackets_in_code_have_a_limit_inside);
+}
+
+fn chains_and_brackets_in_code_have_a_limit_inside() {
     // The body of the function is one level.
     for (start, step, end) in [
         ("a", " + a", ""),
@@ -569,10 +599,10 @@ fn chains_and_brackets_in_code_have_a_limit() {
             "{step}"
         );
     }
-    // The condition and body of the first `if` stand before each `else`. The `{ }` of a body is one level.
+    // The condition and body of the first `if` stand before each `else`. What follows `if` is one level.
     let ifs = |count: usize| format!("if a {{ }}{}", " else if a { }".repeat(count));
-    code(&ifs(255));
-    assert!(code_error(&ifs(256)).starts_with("E0110"));
+    code(&ifs(254));
+    assert!(code_error(&ifs(255)).starts_with("E0110"));
     // What is deep inside the first part counts together with the chain after it.
     let mixed = |brackets: usize, steps: usize| {
         format!("{}a{}{}", "(".repeat(brackets), ")".repeat(brackets), " * a".repeat(steps))
@@ -580,3 +610,271 @@ fn chains_and_brackets_in_code_have_a_limit() {
     code(&mixed(100, 155));
     assert!(code_error(&mixed(100, 156)).starts_with("E0110"));
 }
+
+#[test]
+fn nested_conditions_have_a_limit() {
+    with_stack(nested_conditions_have_a_limit_inside);
+}
+
+fn nested_conditions_have_a_limit_inside() {
+    let ifs = |count: usize| format!("{}a{}", "if ".repeat(count), " {}".repeat(count));
+    let matches =
+        |count: usize| format!("{}a{}", "match ".repeat(count), " { _ => 1 }".repeat(count));
+    for nested in [ifs, matches] {
+        code(&nested(255));
+        assert!(code_error(&nested(256)).starts_with("E0110"));
+        assert!(code_error(&nested(100_000)).starts_with("E0110"));
+    }
+    assert!(code_error(&"if ".repeat(100_000)).starts_with("E0110"));
+}
+
+/// Every part of an expression counts together with a chain after it, wherever it stands.
+#[test]
+fn depth_cannot_hide_in_an_earlier_part() {
+    with_stack(depth_cannot_hide_in_an_earlier_part_inside);
+}
+
+fn depth_cannot_hide_in_an_earlier_part_inside() {
+    let long = format!("a{}", " + b".repeat(200));
+    for whole in [
+        "({}, 0)",
+        "[{}, 0]",
+        "f({}, 0)",
+        "f(x: mut {}, 0)",
+        "f({}..0)",
+        "x[{}, 0]",
+        "x[{}..0]",
+        "x[{}..]",
+        "(|c| {})",
+        "(match {} { _ => 0 })",
+        "(match a { _ if {} => 0 })",
+        "(match a { _ => { {} }, _ => 0 })",
+        "do { {}; 0 }",
+        "(if {} { 0 })",
+        "(if a { {} } else { 0 })",
+        "(if a { 0 } else if {} { 0 } else { 0 })",
+        "do { while {} { } }",
+        "do { for c in {} { } }",
+        "do { let c = {}; 0 }",
+        "do { return {} }",
+        "-({})",
+        "do { c = {} }",
+        "({}?.b)",
+    ] {
+        let part = whole.replacen("{}", &long, 1);
+        code(&part);
+        let message = code_error(&format!("{part}{}", " * c".repeat(100)));
+        assert!(message.starts_with("E0110"), "{whole}: {message}");
+        // What stands in another statement does not count.
+        code(&format!("{part}; c{}", " * c".repeat(100)));
+    }
+    let types = format!("a[{}B{}]{}", "[".repeat(200), "]".repeat(200), ".b".repeat(100));
+    assert!(code_error(&types.replacen('[', "[fn() -> ", 1)).starts_with("E0110"));
+}
+
+/// The kind and text of every node, in the order in which they are finished.
+fn places(source: &str) -> Vec<String> {
+    let mut files = FileTable::default();
+    let file = files.add("a", source.as_bytes().to_vec()).expect("a good file");
+    let mut sink = Sink::default();
+    let tree = parse(&files, file, &mut sink);
+    assert_eq!(errors_of(sink), Vec::<String>::new());
+    let show = |(node, span): (&Node, Span)| {
+        let name = format!("{node:?}");
+        let inner = ["Type(", "Pattern(", "Statement(", "Expression("].iter();
+        let name =
+            inner.fold(name.as_str(), |name, outer| name.strip_prefix(outer).unwrap_or(name));
+        let end = name.find([' ', '(', ')']).unwrap_or(name.len());
+        format!("{} {}", &name[..end], &source[span.start as usize..span.end as usize])
+    };
+    tree.nodes().map(show).collect()
+}
+
+#[test]
+fn nodes_know_their_place() {
+    for (source, wanted) in PLACES {
+        assert_eq!(places(source), *wanted, "{source}");
+    }
+}
+
+/// Checked by eye. A part that is wrong here would put the `^^^^` of a message in the wrong place.
+const PLACES: &[(&str, &[&str])] = &[
+    (
+        "@a(1, x: mut b) pub fn f[T: A + B](mut self, x: c.D[E, 4] = 1) -> maybe view T from x ! E { }",
+        &[
+            "Literal 1",
+            "Argument 1",
+            "Name b",
+            "Argument x: mut b",
+            "Attribute @a(1, x: mut b)",
+            "Name A",
+            "Path A",
+            "Name B",
+            "Path B",
+            "Generic T: A + B",
+            "Parameter mut self",
+            "Name c",
+            "Name D",
+            "Name E",
+            "Path E",
+            "Number 4",
+            "Path c.D[E, 4]",
+            "Literal 1",
+            "Parameter x: c.D[E, 4] = 1",
+            "Name T",
+            "Path T",
+            "Name x",
+            "Lent maybe view T from x",
+            "Name E",
+            "Path E",
+            "Block { }",
+            "Item @a(1, x: mut b) pub fn f[T: A + B](mut self, x: c.D[E, 4] = 1) -> maybe view T from x ! E { }",
+        ],
+    ),
+    (
+        "trait T { type I: A\n fn g() }\nimpl A for B { type I = C\n fn h() { } }",
+        &[
+            "Name A",
+            "Path A",
+            "Item type I: A",
+            "Item fn g()",
+            "Item trait T { type I: A\n fn g() }",
+            "Name A",
+            "Path A",
+            "Name B",
+            "Path B",
+            "Name C",
+            "Path C",
+            "Item type I = C",
+            "Block { }",
+            "Item fn h() { }",
+            "Item impl A for B { type I = C\n fn h() { } }",
+        ],
+    ),
+    (
+        "struct S { @a pub b: C, }\nenum E { A(x: B, C), D }\nuse a.{b, c}",
+        &[
+            "Attribute @a",
+            "Name C",
+            "Path C",
+            "Field @a pub b: C",
+            "Item struct S { @a pub b: C, }",
+            "Name B",
+            "Path B",
+            "CaseField x: B",
+            "Name C",
+            "Path C",
+            "CaseField C",
+            "Case A(x: B, C)",
+            "Case D",
+            "Item enum E { A(x: B, C), D }",
+            "Name a",
+            "Name b",
+            "Name c",
+            "Item use a.{b, c}",
+        ],
+    ),
+    (
+        "type A = fn(mut [B], ice C) -> (D, dyn E)",
+        &[
+            "Name B",
+            "Path B",
+            "Sequence [B]",
+            "TypeParameter mut [B]",
+            "Name C",
+            "Path C",
+            "Ice ice C",
+            "TypeParameter ice C",
+            "Name D",
+            "Path D",
+            "Name E",
+            "Path E",
+            "Dyn dyn E",
+            "Tuple (D, dyn E)",
+            "Function fn(mut [B], ice C) -> (D, dyn E)",
+            "Item type A = fn(mut [B], ice C) -> (D, dyn E)",
+        ],
+    ),
+    (
+        "fn f() { let (a, B(x: _)) | -1: T = view c; a.b += -1 }",
+        &[
+            "Name a",
+            "Path a",
+            "Name B",
+            "Any _",
+            "PatternArgument x: _",
+            "Path B(x: _)",
+            "Tuple (a, B(x: _))",
+            "Literal -1",
+            "Or (a, B(x: _)) | -1",
+            "Name T",
+            "Path T",
+            "Name c",
+            "Let let (a, B(x: _)) | -1: T = view c",
+            "Name a",
+            "Field a.b",
+            "Literal 1",
+            "Unary -1",
+            "Assign a.b += -1",
+            "Block { let (a, B(x: _)) | -1: T = view c; a.b += -1 }",
+            "Item fn f() { let (a, B(x: _)) | -1: T = view c; a.b += -1 }",
+        ],
+    ),
+    (
+        "fn f() { for x in 0..9 { return a? }; if let A = take b { } else { c; } }",
+        &[
+            "Name x",
+            "Path x",
+            "Literal 0",
+            "Literal 9",
+            "Range 0..9",
+            "Name a",
+            "Try a?",
+            "Jump return a?",
+            "Block { return a? }",
+            "For for x in 0..9 { return a? }",
+            "Name A",
+            "Path A",
+            "Name b",
+            "Matches let A = take b",
+            "Block { }",
+            "Name c",
+            "Block { c; }",
+            "If if let A = take b { } else { c; }",
+            "Block { for x in 0..9 { return a? }; if let A = take b { } else { c; } }",
+            "Item fn f() { for x in 0..9 { return a? }; if let A = take b { } else { c; } }",
+        ],
+    ),
+    (
+        "fn f() { match a { b if c => d(e), _ => break }; |x: A| [x[1..], (y), ()] }",
+        &[
+            "Name a",
+            "Name b",
+            "Path b",
+            "Name c",
+            "Name d",
+            "Name e",
+            "Argument e",
+            "Call d(e)",
+            "Arm b if c => d(e)",
+            "Any _",
+            "Jump break",
+            "Arm _ => break",
+            "Match match a { b if c => d(e), _ => break }",
+            "Name A",
+            "Path A",
+            "Parameter x: A",
+            "Name x",
+            "Literal 1",
+            "Range 1..",
+            "Bracket x[1..]",
+            "Name y",
+            "Group (y)",
+            "Tuple ()",
+            "List [x[1..], (y), ()]",
+            "Lambda |x: A| [x[1..], (y), ()]",
+            "Block { match a { b if c => d(e), _ => break }; |x: A| [x[1..], (y), ()] }",
+            "Item fn f() { match a { b if c => d(e), _ => break }; |x: A| [x[1..], (y), ()] }",
+        ],
+    ),
+];

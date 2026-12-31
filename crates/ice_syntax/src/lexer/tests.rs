@@ -274,3 +274,38 @@ fn brackets_decide_whether_line_breaks_count() {
     assert_eq!(separated("f(|| {a\nb\n}\n)\nc"), "f(|| {a;\nb;\n}\n);\nc");
     assert_eq!(separated("(a)\n)\nb"), "(a);\n);\nb");
 }
+
+#[test]
+fn every_token_can_stand_beside_every_symbol() {
+    let words = TokenKind::WORDS.iter().map(|&(kind, text)| (kind, text));
+    let others = [
+        (TokenKind::Name, "a1"),
+        (TokenKind::Underscore, "_"),
+        (TokenKind::Int, "7u8"),
+        (TokenKind::Int, "0xF"),
+        (TokenKind::Float, "1.5"),
+        (TokenKind::Text, "\"t\""),
+        (TokenKind::Char, "'c'"),
+    ];
+    for (kind, text) in words.chain(others) {
+        for &(symbol, symbol_text) in TokenKind::SYMBOLS {
+            assert_eq!(
+                kinds(&format!("{text}{symbol_text}")),
+                [kind, symbol],
+                "{text}{symbol_text}"
+            );
+            assert_eq!(
+                kinds(&format!("{symbol_text}{text}")),
+                [symbol, kind],
+                "{symbol_text}{text}"
+            );
+        }
+    }
+}
+
+/// Each line is searched for its end only once. Otherwise this would take minutes.
+#[test]
+fn many_texts_on_one_line_are_fast() {
+    let text = "\"a\",".repeat(400_000);
+    assert_eq!(kinds(&text).len(), 800_000);
+}

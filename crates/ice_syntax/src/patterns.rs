@@ -74,7 +74,7 @@ impl Parser<'_> {
 
     fn pat_arg(&mut self) -> Parsed {
         let start = self.here();
-        let name = self.name_before_colon();
+        let name = self.name_before_colon()?;
         let pattern = self.pattern()?;
         Ok(self.add(Node::PatternArgument { name, pattern }, start))
     }

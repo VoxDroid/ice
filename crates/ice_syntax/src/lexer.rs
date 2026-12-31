@@ -8,7 +8,7 @@ use crate::{Token, TokenKind};
 /// reported and becomes [`TokenKind::Error`].
 pub fn lex(files: &FileTable, file: FileId, sink: &mut Sink) -> Vec<Token> {
     let text = files.get(file).text();
-    let mut lexer = Lexer { file, text, at: 0, sink };
+    let mut lexer = Lexer { file, text, at: 0, known_line_end: 0, sink };
     for (at, char) in text.char_indices().filter(|&(_, char)| is_hidden(char)) {
         let message = "hidden text-direction character is not allowed".to_string();
         lexer.report(Code::E0008, at, at + char.len_utf8(), message, None);
@@ -129,6 +129,8 @@ struct Lexer<'a> {
     text: &'a str,
     /// The next byte to read.
     at: usize,
+    /// The end of the line that was looked at last, so that each line is searched only once.
+    known_line_end: usize,
     sink: &'a mut Sink,
 }
 
@@ -179,7 +181,7 @@ impl Lexer<'_> {
                 } else {
                     TokenKind::Comment
                 };
-                self.at += self.line_end();
+                self.at = self.line_end();
                 kind
             }
             '"' | '\'' => self.quoted(first),
@@ -196,11 +198,16 @@ impl Lexer<'_> {
         }
     }
 
-    /// The number of bytes before the end of this line.
-    fn line_end(&self) -> usize {
-        let rest = self.rest();
-        let line = rest.split_once('\n').map_or(rest, |(line, _)| line);
-        line.strip_suffix('\r').unwrap_or(line).len()
+    /// The end of this line, without its line break.
+    fn line_end(&mut self) -> usize {
+        if self.known_line_end <= self.at {
+            let rest = self.rest();
+            let line = rest
+                .split_once('\n')
+                .map_or(rest, |(line, _)| line.strip_suffix('\r').unwrap_or(line));
+            self.known_line_end = self.at + line.len();
+        }
+        self.known_line_end
     }
 
     fn symbol(&mut self, first: char) -> TokenKind {
@@ -267,7 +274,7 @@ impl Lexer<'_> {
     /// Reads a text or a character with its quotes.
     fn quoted(&mut self, quote: char) -> TokenKind {
         let start = self.at;
-        let line_end = start + self.line_end();
+        let line_end = self.line_end();
         let (mut characters, mut good) = (0, true);
         self.at += 1;
         while self.at < line_end {
