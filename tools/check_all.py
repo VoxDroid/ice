@@ -9,6 +9,7 @@ GATES = [
     ("design lock", [sys.executable, "tools/check_design.py"]),
     ("reviews and gate lock", [sys.executable, "tools/check_reviews.py"]),
     ("task cards", [sys.executable, "tools/check_tasks.py"]),
+    ("documents", [sys.executable, "tools/check_docs.py"]),
     ("dependencies", [sys.executable, "tools/check_deps.py"]),
     ("gate script tests", [sys.executable, "-m", "unittest", "discover", "-q", "-s", "tools", "-p", "test_*.py"]),
     ("formatting", ["cargo", "fmt", "--all", "--check"]),

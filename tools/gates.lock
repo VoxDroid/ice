@@ -1,16 +1,17 @@
 {
  "files": {
-  "tools/check_all.py": "be471d1c71a4481f6d5a52a8ad0a8439b6250dd10a9528ce278322d5a3a63343",
+  "tools/check_all.py": "5f91493e43ee5823eb9f358ba350fa810b96f118134bd6f356c41a9514496441",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
-  "tools/check_grammar.py": "306661c481497722449a73e32bbb5e4cb72745a82d24fc575a1ab1a347bd8491",
-  "tools/check_reviews.py": "1f79d6d542af3eefd4745dccce8204b7a43571fc2bce5edb818b97c42e1c007a",
   "tools/check_deps.py": "a9eabbd34af7ab9757571536eab06b6db0e683a08f15405f6cbbf5e8eaa3b7db",
+  "tools/check_docs.py": "27018a696e5d12a4f5e2878b3fa67a621f65f7f93439170927d19d55ed8feeb0",
+  "tools/check_grammar.py": "306661c481497722449a73e32bbb5e4cb72745a82d24fc575a1ab1a347bd8491",
+  "tools/check_reviews.py": "93184afd28bc884d73ab87edec3273b8c26d6dadbdd73db6fe593cf298c60083",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "ca7664635801a80d8228425122a5f6249f556892509a536fc2c008fc420ff789",
-  "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
   "AGENTS.md": "817c4ae4b8364ff80736e07b8a63ba334e39cf797c4b29493c3d42841d677c74",
   "docs/implementation/acceptance.md": "b46245cfe99fd1a8fdc42298a61309ead0710779eb849f56090ccfdc5284649e",
+  "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
   "docs/reviews/TEMPLATE.toml": "dbf38f6fa5f663e1bbbd25da7ac8d9ef039225792aac25bc9538cdfd89e427f0"
  },
  "items": {
@@ -217,6 +218,7 @@
   "added task card check, no-guessing rules and the grounded criterion",
   "owner widened the scope: phases 8 to 10 and 13 added, hardening is now 11 and release 12",
   "added the design lock and the wall criterion",
-  "0.7: added the dependency check to the gates"
+  "0.7: added the dependency check to the gates",
+  "0.8: added the document check to the gates"
  ]
 }

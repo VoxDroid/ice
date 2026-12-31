@@ -13,9 +13,10 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LOCKED = ["tools/check_all.py", "tools/check_coverage.py", "tools/check_grammar.py", "tools/check_reviews.py",
-          "tools/check_deps.py", "tools/check_tasks.py", "tools/next_task.py", "docs/implementation/no-guessing.md",
-          ".github/workflows/ci.yml", "AGENTS.md", "docs/implementation/acceptance.md", "docs/reviews/TEMPLATE.toml"]
+LOCKED = ["tools/check_all.py", "tools/check_coverage.py", "tools/check_deps.py", "tools/check_docs.py",
+          "tools/check_grammar.py", "tools/check_reviews.py", "tools/check_tasks.py", "tools/next_task.py",
+          ".github/workflows/ci.yml", "AGENTS.md", "docs/implementation/acceptance.md",
+          "docs/implementation/no-guessing.md", "docs/reviews/TEMPLATE.toml"]
 CRITERIA = ["complete", "spec", "wall", "grounded", "tests", "safety", "errors", "simple", "speed", "docs", "honest"]
 FOUNDING = {"0.1", "0.2", "0.3", "0.4", "0.5", "0.6"}  # done before reviews existed
 MIN_PROOF = 15  # characters; stops "pass: ok"

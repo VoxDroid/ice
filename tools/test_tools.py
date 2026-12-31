@@ -9,6 +9,7 @@ import unittest
 
 import check_deps
 import check_design
+import check_docs
 import check_reviews as reviews
 import check_tasks
 import next_task
@@ -142,6 +143,53 @@ class DependencyTests(unittest.TestCase):
         normal, tests = re.search(r"\*\*Allowed dependencies:\*\* (.*?) and, for tests, (.*?)\.", section).groups()
         self.assertEqual(re.findall(r"`([^`]+)`", normal), check_deps.ALLOWED)
         self.assertEqual(re.findall(r"`([^`]+)`", normal + tests), check_deps.ALLOWED_IN_TESTS)
+
+
+class DocumentTests(unittest.TestCase):
+    FILES = {
+        "docs/evidence.md": "| E1 | fact |\n",
+        "docs/decisions.md": "| D1 | choice |\n",
+        "docs/implementation/reference.md": "| `E0001` | text |\n",
+        "docs/spec/memory.md": "# Memory: `mut` & more\n\n## Same\n\n## Same\n\n| `E0301` | moved |\n",
+        "docs/empty/file.txt": "",
+    }
+
+    def problems(self, text, name="docs/page.md"):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for path, content in {**self.FILES, name: text}.items():
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(content, encoding="utf-8")
+            return check_docs.find_problems(root, [name])
+
+    def test_good_documents_pass(self):
+        for text in [
+            "[a](spec/memory.md) [b](spec/memory.md#same-1) [c](empty) [d](#here)\n# Here\n",
+            "[a](spec/memory.md#memory-mut--more)", "[web](https://example.com/none) [mail](mailto:a@b.c)",
+            "`f[a](b)` and ``x ` [a](b)``\n\n```ice\nf[a](b) // E99\n```\n\n~~~\n[a](b)\n~~~\n",
+            "A fact (E1), a choice D1, codes E0001 and `E0301`. `E99` is code.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.problems(text), [])
+
+    def test_each_mistake_is_found_with_its_line(self):
+        for text, reason in [
+            ("\n[a](missing.md)", "docs/page.md:2: missing.md does not exist"),
+            ("[a](/docs/spec/memory.md)", "docs/page.md:1: /docs/spec/memory.md does not exist"),
+            ("[a](spec/memory.md#same-2)", "docs/page.md:1: spec/memory.md has no heading for #same-2"),
+            ("# Here\n[a](#there)", "docs/page.md:2: docs/page.md has no heading for #there"),
+            ("```\ncode\n```\n(E2)", "docs/page.md:4: E2 is not in docs/evidence.md"),
+            ("see D12", "docs/page.md:1: D12 is not in docs/decisions.md"),
+            ("`E0002`", "docs/page.md:1: E0002 is not a documented code"),
+            ("W0001", "docs/page.md:1: W0001 is not a documented code"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(self.problems(text), [reason])
+
+    def test_codes_are_checked_in_source_and_tests_only(self):
+        for name in ("crates/a/src/lib.rs", "tests/ui/a.stderr"):
+            self.assertEqual(self.problems("E0001 E0002", name), [f"{name}:1: E0002 is not a documented code"])
+        self.assertEqual(self.problems("E0002", "tools/a.py"), [])
 
 
 if __name__ == "__main__":
