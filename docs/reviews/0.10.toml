@@ -1,0 +1,47 @@
+item = "0.10"
+commit = "2b135eab52456c9e33e76503ff1584eb67be614b"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, auditor of phase 0"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''One at a time, each undone with git checkout: (0.7) removed the ice_rt rule in check_deps.py, test_forbidden_dependencies_are_named failed; (0.8) switched off the anchor test in check_docs.py, three samples of test_each_mistake_is_found_with_its_line failed; (0.9) removed the CRLF replacement in ui.rs, three ui tests failed.'''
+rechecked = ["0.7", "0.8", "0.9"]
+
+[[attacks]]
+tried = '''Clean clone in C:/dev/ia, followed AGENTS.md for Windows (.venv, lark 1.3.1), ran check_all.py from Git Bash and from PowerShell; gh pr checks 1. Already installed: Git, Python 3.14.2, OpenSSH, MSVC linker, rustup with stable and nightly and their components, cargo-llvm-cov 0.9.4'''
+result = '''All gates passed both times, coverage complete, 9/199 items and 3 reviews valid; CI gates, windows-latest and macos-latest pass on this commit. Not run by hand on Linux'''
+
+[[attacks]]
+tried = '''0.7: redirected the allowed crate object with [patch.crates-io] to a local crate with a pub unsafe fn, in an excluded folder, used by ice_cli'''
+result = '''check_deps.py exits 0, because cargo metadata still names crates.io as the source. It needs a deliberate edit of the root manifest, so it is recorded here and not listed as a finding'''
+
+[[attacks]]
+tried = '''0.8: documents with a byte order mark, lone CR, UTF-16, an upper case .MD name, a pipe inside inline code in a table, and a fence indented four spaces around a missing link'''
+result = '''Byte order mark, CR and UTF-16 fail closed. The upper case name and the table pipe are not checked (exotic). The four-space fence hides the link, as the card defines a fence; see the findings'''
+
+[[attacks]]
+tried = '''0.9: .args with a byte order mark and with an empty last line, ICE_UPDATE=1 with a new .icy, ICE_UPDATE set empty for check_all.py, and ui.rs changed back to skip every dot file'''
+result = '''The mark reaches ice as part of the argument and shows in the snapshot; .icy runs ice check; check_all.py refuses with exit 2; all ten ui tests still pass with every dot file skipped, so that 0.9 fix has no test (exotic, not listed)'''
+
+[criteria]
+complete = '''pass: check_all.py ends with All gates passed on a clean clone and CI is green; the card's note of unclear steps is the first finding, in a file that may change after the review'''
+spec = '''pass: card 0.10 and the phase audit steps of acceptance.md were followed; cards 0.7 to 0.9 were read against their scripts'''
+wall = '''pass: the audit adds only docs/reviews/0.10.toml; check_design.py reports the design unchanged and signed by the owner'''
+grounded = '''pass: traced lark 1.3.1 to ci.yml, cargo-llvm-cov 0.9.4 to --version, the crate order to compiler.md section 1, E0007 and E0009 to reference.md section 2, the 16 MiB limit to section 1'''
+tests = '''pass: 27 script tests and the ui and command tests pass; one deliberate break in each rechecked item was caught'''
+safety = '''n/a: phase 0 holds gate scripts, a test runner and a command without compiler or runtime code'''
+errors = '''pass: ICE_UPDATE, unknown command and document mistakes each gave a message with its place or reason'''
+simple = '''pass: read check_all.py, check_deps.py, check_docs.py and ui.rs; no dead code or unused option seen'''
+speed = '''pass: check_all.py took about 21 seconds with a built target folder and no speed claim is made'''
+docs = '''pass: following AGENTS.md reached passing gates on Windows; its unclear steps are the first finding; card 1.1 can be started from the parts it names'''
+honest = '''pass: diff since the reviewed commits of 0.8 and 0.9 only tightens checks and adds samples; findings of 0.7 to 0.9 are closed, one closing note is wrong, see the findings'''
+
+[[findings]]
+level = "minor"
+text = '''Unclear steps in AGENTS.md, to be logged in docs/blockers.md as card 0.10 asks (use a heading without an item number, or next_task.py treats that item as blocked): (a) "Start of every session" says `python` before any setup, and Debian or Ubuntu has only python3 until .venv is activated; (b) the Windows setup says python3, which a python.org install does not provide (py or python); (c) "a C linker" does not say that Windows needs the MSVC build tools; (d) "Push ... open a pull request" needs gh or another way, and Git identity, which the tool list does not name; (e) "use build/phase-N" does not say from which branch, and main lacks the phase 0 work until it is merged, so a builder without a named branch would redo 0.7 to 0.9.'''
+open = false  # closed in docs/blockers.md and docs/reviews/0.8.toml, as the finding asks
+
+[[findings]]
+level = "minor"
+text = '''docs/reviews/0.8.toml says the finding about a fence indented four spaces was fixed, but check_docs.py still treats it as a fence (FENCE allows any number of spaces, as card 0.8 says). Reproduce: find_problems on 'text', empty line, 4 spaces and three backticks, empty line, '[x](gone.md)', empty line, 4 spaces and three backticks reports nothing. Correct the closing note: closed because the card defines a fence this way.'''
+open = false  # closed in docs/blockers.md and docs/reviews/0.8.toml, as the finding asks

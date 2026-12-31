@@ -63,7 +63,7 @@ open = false  # fixed right after the item was accepted
 [[findings]]
 level = "minor"
 text = '''A fence indented four spaces is a fence for the script (as the card says) but indented code on GitHub, so a link after it can be skipped.'''
-open = false  # fixed right after the item was accepted
+open = false  # not changed: card 0.8 says that a fence may have any number of spaces before it
 
 [[findings]]
 level = "minor"
