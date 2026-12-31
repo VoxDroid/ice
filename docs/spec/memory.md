@@ -16,14 +16,17 @@ Version 0.1. This file defines what "memory safe" means in Ice and how the compi
 ## 2. M1: one owner
 
 - Every value has one owner. Using a non-`copy` value where a value is needed **moves** it, and the old place becomes empty.
+- In a call, `take` is written exactly when the argument is a place whose type is not a copy type, and `mut` when the parameter is `mut` and the argument is a place (`E0312`). On other arguments `take` and `mut` are allowed and mean nothing. The modes of a closure's own parameters come from the `fn` type it is given to, so they need not be written.
 - Explicit moves in arguments are written `take x`. `return x`, `let y = x` and the last expression of a block also move.
 - Reading an empty place is an error. Assigning to an empty `var` fills it again.
 - A field can be moved out of a local variable. The whole variable is then unusable until the field is filled.
-- Nothing can be moved out of `a[i]`, a view or a frozen value. Use `swap`, `replace` or `remove`.
+- Nothing can be moved out of `a[i]`, a view or a frozen value. Use the functions `swap(mut a, mut b)` and `replace(mut place, take value)`, or `remove` of a collection.
 - If a place is empty on one path into a point and full on another, it counts as empty there, and a hidden flag decides whether to drop it.
 - Values are dropped at the end of their scope, newest first. Temporaries are dropped at the end of the statement.
 
 ## 3. M2: no overlap during a call
+
+A read argument whose type is a copy type is a **value**, not a place. It is copied before the call and never overlaps anything: `f(mut a, a.count)` is accepted.
 
 For each call, take every argument place. If one is passed `mut` or `take`, no other argument of that call may overlap it. If a place starts at a view, or an argument is itself a returned view, compare its **sources** (section 5) instead, so two views of one list overlap.
 
@@ -45,7 +48,9 @@ Receivers count as arguments. So does everything a plain closure uses: a place i
 
 Views come from arguments, `let v = view place`, `let m = mut view place`, `for`, `match`, and calls that return `view T from ...`, `maybe view T from ...` or `each view T from ...`.
 
-A view must not be stored in a struct field, enum, tuple, collection, `take` closure, `ice` value or task. It can be returned only if every place it may point to is a parameter named after `from`. A `take` parameter can never be named there, because it is dropped when the function ends. **`view T` is therefore not a type.** It appears only in `let` and return position, and this is why Ice has no lifetime parameters.
+A view must not be stored in a struct field, enum, tuple, collection, `take` closure, `ice` value or task. It can be returned or yielded only if every place it may point to is a parameter named after `from`. A `take` parameter can never be named there, because it is dropped when the function ends. **`view T` is therefore not a type.** It appears only in `let` and return position, and this is why Ice has no lifetime parameters.
+
+**Which names are views.** `let v = view p`, the names in patterns over places, and loop items hold views. `var x = <a view>` is `E0305`. Where a view is expected, the last expression of a block, `if` or `match` is a place and is not moved. `let y = v`, where `v` is a view of a value that cannot be copied, is `E0307`: write `let y = view v` or `v.clone()`.
 
 **A plain closure follows the same rule.** It may be written only as an argument for a parameter that is not `take`. It cannot be put in a `let`, returned, stored or passed as `take`. A function that receives one may only call it or pass it on in the same way. So a `take f: fn()` parameter always holds a `take` closure or a named function.
 
@@ -57,9 +62,9 @@ A view must not be stored in a struct field, enum, tuple, collection, `take` clo
 | `mut \|x\| ...` | The outside places it uses | `mut f: fn(..)`, and calling `f` counts as a change to `f` |
 | `take \|x\| ...` | Nothing it holds. Use `Lock`, `Atomic` or `Channel` inside. | `f: fn(..)`, `take f: fn(..)`, and it can be stored |
 
-A `take` closure given straight to a `take f: once fn(..)` parameter may also change and move out what it holds, because calling `f` uses it up. `spawn` takes such a parameter. A breach of this table is `E0314`.
+A `mut` `fn` parameter may be passed on only to another `mut` `fn` parameter. A `take` closure given straight to a `take f: once fn(..)` parameter may also change and move out what it holds, because calling `f` uses it up. `spawn` takes such a parameter. A breach of this table is `E0314`.
 
-**Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call result. On a place or a view they create views of the parts, and the source is that place. While an `if` guard of a `match` arm runs, the names in its pattern are only views. Values move out after the guard has said yes. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. A plain `let` without `otherwise` always moves.
+**Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call that returns an owned value. On a place, a view, or a call that returns `view` or `maybe view`, they create views of the parts, with the sources of that place or call. After `mut`, as in `match mut x`, they create `mut view`s, and the parts of one case do not overlap. Patterns look through `Box`. While an `if` guard of a `match` arm runs, the names in its pattern are only views. Values move out after the guard has said yes. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. `take` moves the whole subject, whether or not the pattern fits, and parts without a name are dropped. A plain `let` without `otherwise` always moves.
 
 Store positions instead: `Span(start, end)`, an index, or a `Key[T]`.
 
@@ -68,6 +73,8 @@ Store positions instead: `Span(start, end)`, an index, or a `Key[T]`.
 Each view has a set of **sources**, worked out inside one function:
 
 - `view p` has the source `p`. If `p` starts at another view, it has that view's sources, so a view of a view still blocks the original owner.
+- A temporary value is a root of its own, which is dropped at the end of its statement. So `let t = s.to_upper().trim()` is `E0304`: give the text a name first.
+- A view made from a `mut view` may read its sources. The `mut view` it came from cannot be used until the new view's last use.
 - A call returning `view T from a, b` has the sources of the arguments passed for `a` and `b`.
 - A call to an each function borrows **all** of its arguments, in their modes, until the loop ends, because the function is paused and still using them. This also holds for `each T` without a `from` list.
 - Inside a function that returns `each mut view`, `yield p` counts as a change to `p`, because the loop body may change it.
@@ -120,9 +127,11 @@ tasks group {
 ```
 
 - The `tasks` block does not end until every task has ended. Tasks cannot outlive it.
+- `yield` is allowed only in the body of an each function itself, not in a closure, `par for` or `defer` inside it (`E0216`).
 - A `take` closure sent to a task may hold only `Sendable` values: copies, moved values and `ice` handles, never views (`E0310`).
+- The argument of `spawn` and `spawn_thread` is a `take` closure written there, or a named function. An `fn` value is `E0310`, because what it holds is not known.
 - If a task fails, the group asks the others to cancel, waits for them, and then fails with the first error.
-- `par for mut x in mut xs { ... }` gives each thread separate elements. It works only on `[T]`, `List`, `Array`, `Columns` and integer ranges, never on each functions, because only the built-in types guarantee that no element comes twice. The body can change `x`, can read outside places that are `Freezable` and that nobody changes, and cannot write anything else. A loop has `mut` on both the item and the collection, or on neither.
+- `par for mut x in mut xs { ... }` gives each thread separate elements. It works only on `[T]`, `List`, `Array`, `Columns` and integer ranges, never on each functions, because only the built-in types guarantee that no element comes twice. The body can change `x`, can read outside places that are `Freezable` and that nobody changes, and cannot write anything else (`E0313`). `break`, `return` and `yield` in the body, and an each function after `in`, are `E0216`. `fail` and `?` stop the other threads after their current item and then fail with the first error. A loop has `mut` on both the item and the collection, or on neither.
 - `Lock[T]` is used with a closure: `lock.with(|mut value| ...)`. The value cannot leave the closure because of M3.
 - `group.spawn` runs a lightweight task that may move between threads. `group.spawn_thread` starts a thread of its own, for work that blocks or must stay on one thread.
 - `Channel[T]` moves `Sendable` values between tasks. Sending takes the value.
@@ -192,6 +201,8 @@ A hostile review of the first draft found that its rules accepted these programs
 ```ice-part
 apply(mut xs, mut || xs.clear())            // E0302: the closure changes xs
 let f = || xs[0]                        // E0305: a plain closure cannot be stored
+let t = s.to_upper().trim()             // E0304: a view of a temporary value
+tasks g { g.spawn(stored) }             // E0310: an fn value hides what it holds
 for n in lengths(xs) { xs.clear() }     // E0303: xs is borrowed until the loop ends
 
 let first = view xs
@@ -208,6 +219,14 @@ write_into(mut xs[0], wipe(mut xs))     // accepted, and panics safely on xs[0]
 ```
 
 ```ice
+fn local(xs: [Int]) -> each view Int from xs {
+    let n = 1
+    yield n                                                   // E0306: n is not in xs
+}
+
+fn go(f: fn(fn())) { f(|| f(|| nothing())) }
+fn pass_on(mut f: fn(fn())) { go(f) }                         // E0314: f may change things
+
 fn hide[T: Run](take x: T) -> fn() { take || x.run() }        // E0311: T may be an arena value
 
 fn items(mut xs: List[Int]) -> each view Int from xs {

@@ -18,12 +18,12 @@
 ### 8.4
 **Read** std.md (`std.simd`), LangRef on vector types, Cranelift docs on vector types. **Files** `std/simd/`, `ice_core`, both back ends.
 **Do** `Simd[T, N]` as a built-in type with alignment equal to its size up to 64. Split into pieces where the processor is narrower.
-**Test** Every operation, type and `N` compared with a plain loop, including `NaN`, overflow and unaligned slices. **Traps** Integer vector `+` still panics on overflow. `sum` of floats has a fixed order, written in std.md.
+**Test** Every operation, type and `N` compared with a plain loop, including `NaN`, overflow and unaligned slices. **Traps** Integer vector `+` still panics on overflow. `sum` goes from the first to the last, as std.md says.
 
 ### 8.5
 **Read** memory.md section 7, std.md (`std.sync`), reference.md `E0607`. **Files** `ice_types/src/statics.rs`, `std/sync/`, `ice_rt/src/{channel,thread}.rs`.
 **Do** Everything in the item. A `static` starts from a constant, so no code runs before `main`.
-**Test** `Channel` with sizes 0, 1 and 100, many senders and receivers, closing at every moment, dropping with values inside. `try_with` inside `with`. A `static` in a package without `unsafe`. **Traps** `send` on a closed channel gives `False` and drops the value. Size 0 means both sides meet.
+**Test** `Channel` with sizes 0, 1 and 100, many senders and receivers, closing at every moment, dropping with values inside. `try_with` inside `with`. A `static` in a package without `unsafe`. **Traps** `send` on a closed channel gives `false` and drops the value. Size 0 means both sides meet.
 
 ### 8.6
 **Read** decisions.md D25, memory.md section 7. The processor calling conventions: System V AMD64, Windows x64, AAPCS64. **Files** `ice_rt/src/{switch,scheduler}.rs`, `ice_rt/src/poll/{linux,macos,windows}.rs`.
@@ -54,7 +54,7 @@
 
 ### 8.12
 **Read** ECMA-335 part II on metadata, evidence.md E35, the package licences. **Files** `ice_driver/src/bind_windows/`. **Do** Download the pinned package once, check its hash, read the tables, and write Ice for the requested names and everything they need, with the right DLL.
-**Test** Compare 200 structure sizes and 50 constants with a C program. `MessageBeep`, `CreateFileW`, a nested structure, a union. **Traps** Metadata describes some types differently by processor. Text is UTF-16, so add `WideStr` to std.md. Success and failure rules differ by function: metadata names them.
+**Test** Compare 200 structure sizes and 50 constants with a C program. `MessageBeep`, `CreateFileW`, a nested structure, a union. **Traps** Metadata describes some types differently by processor. Text is UTF-16, so `packages/windows` has a `WideStr` (a delegated area, see hard-wall.md). Success and failure rules differ by function: metadata names them.
 
 ### 8.13
 **Read** Microsoft Learn on COM: reference counting rules, threading, `IUnknown`. **Files** `packages/windows/com.icy`, `ice_types/src/com.rs`, `bind_windows`. **Do** `Com[I]` owns one count: dropping releases, `share` adds, `cast[J]` asks. Bindings make methods with results as `T ! ComError`. `@com_class(I, J)` on a structure makes an object that Windows can call.

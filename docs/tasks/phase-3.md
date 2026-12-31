@@ -2,14 +2,16 @@
 
 This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.md) before every item, and use the strongest model you have for 3.8 to 3.15.
 
+**For every item of this phase:** what is lowered to new Core IR instructions is also added to `core-ir.md`'s list in `docs/as-built.md`, to the validator, to the interpreter (`crates/ice_core/src/interpret/`) and to `crates/ice_clif`, and gets a run test in `tests/run/`. These files are allowed even if the card does not name them.
+
 ### 3.1
 **Read** language.md section 4, reference.md section 4. **Files** `ice_types/src/data.rs`, `ice_core/src/layout.rs`.
-**Do** Structs, `copy struct`, building with named fields, field access, layouts. `E0209`, `E0215`. A `copy struct` with a part that is not a copy type is `E0205`.
+**Do** `impl T { }` blocks with `self`, `mut self` and `take self`, called as `x.name()` and `T.name()`, and `E0210`. Structs, `copy struct`, building with named fields, field access, layouts. `E0209`, `E0215`. A `copy struct` with a part that is not a copy type is `E0205`.
 **Test** Layout tables for 20 structs with offsets worked out by hand, zero-sized fields, `@layout(c)` compared with a C-layout Rust struct. **Traps** Put layout in one place. Both back ends and the interpreter ask it.
 
 ### 3.2
 **Read** language.md section 6, memory.md section 4 (patterns). **Files** `ice_types/src/patterns.rs`, `ice_core/src/lower/patterns.rs`.
-**Do** Enums and all pattern forms. A usefulness check for `E0211`, which names a missing case, and `E0212`. Lower to `switch`.
+**Do** Enums and all pattern forms. The rule for names in patterns, `match take` and `match mut`. `E0219`. A usefulness check for `E0211`, which names a missing case, and `E0212`. Lower to `switch`.
 **Test** Nested enums, tuples, literals, `|` with the same names on both sides, guards (a guard never counts as covering, and its names are views until it succeeds), numbers need `_`, single-case enums. **Traps** The algorithm is Maranget's "Warnings for pattern matching". Read a description before coding it. Limit the work for huge matches.
 
 ### 3.3
@@ -23,8 +25,8 @@ This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.m
 **Test** Log the drop order for: normal end, `return`, `break`, `continue`, assignment over an old value, loop that runs zero times, `defer` between two variables. One million boxes. Moves in one branch and moved fields are tested in 3.8, and `fail` in 4.7. **Traps** On assignment, the old value is dropped after the right side is worked out and before the new one is stored.
 
 ### 3.5
-**Read** std.md, reference.md section 4. **Files** `ice_types/src/builtin.rs`, `ice_core/src/lower/builtin.rs`.
-**Do** `Str`, `Array`, `List`, `[T]`, list literals, `+=` through `ps[i].x`, slices and the bounds checks, built into the compiler and calling `ice_rt`. Exactly these members: `new`, `with_capacity`, `len`, `is_empty`, `capacity`, `push`, `clear`, `truncate`, `swap`, indexing and slicing, and for `Str` also `byte`, `append`, `clone`. All others in std.md come in 4.8, written in Ice.
+**Read** std.md, reference.md section 4. **Files** `ice_types/src/builtin.rs`, `ice_core/src/lower/builtin.rs`, `ice_driver`, `std/`.
+**Do** Find `std/` beside the `ice` program, or in the repository during development, and compile it as the package `std`. Its first content is the free functions `swap` and `replace`, which the compiler knows. `Str`, `Array`, `List`, `[T]`, list literals, `+=` through `ps[i].x`, slices and the bounds checks, built into the compiler and calling `ice_rt`. Exactly these members: `new`, `with_capacity`, `len`, `is_empty`, `capacity`, `push`, `clear`, `truncate`, `swap`, indexing and slicing, and for `Str` also `byte`, `append`, `clone`. All others in std.md come in 4.8, written in Ice.
 **Test** Every member with empty, one and many elements. Slices at both ends, reversed, out of range, in the middle of a character. Growth over each capacity step. **Traps** Capacity 0 is static memory: copy before changing. `i + 1` in a bounds check can overflow.
 
 ### 3.6
@@ -59,7 +61,7 @@ This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.m
 
 ### 3.12
 **Read** memory.md section 4. **Files** `crates/ice_own/src/escape.rs`.
-**Do** `E0305` and `E0306`: views in stores, captures and returns, and views of locals.
+**Do** `E0305` and `E0306`: views in stores, captures, returns and yields, and views of locals and temporary values.
 **Test** Return a view of a local, of a parameter missing in `from`, of a `take` parameter, and of a part of a static text. **Traps** A static text has no source, so its view can always be returned.
 
 ### 3.13

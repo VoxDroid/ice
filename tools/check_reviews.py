@@ -18,6 +18,7 @@ LOCKED = ["tools/check_all.py", "tools/check_coverage.py", "tools/check_deps.py"
           ".github/workflows/ci.yml", "AGENTS.md", "docs/implementation/acceptance.md",
           "docs/implementation/no-guessing.md", "docs/reviews/TEMPLATE.toml"]
 CRITERIA = ["complete", "spec", "wall", "grounded", "tests", "safety", "errors", "simple", "speed", "docs", "honest"]
+BEFORE_THE_CHANGE_RULE = {"0.7"}  # accepted while other items were in work, checked again at gate 0.10
 FOUNDING = {"0.1", "0.2", "0.3", "0.4", "0.5", "0.6"}  # done before reviews existed
 MIN_PROOF = 15  # characters; stops "pass: ok"
 ITEM = re.compile(r"^\s*- \[([ x])\] (\d+(?:\.\d+)+) (.+)$", re.M)
@@ -62,17 +63,43 @@ def check_review(number: str, is_gate: bool, review: dict) -> list[str]:
 
 
 def check_order(items: list[tuple[bool, str, str]], blocked: str) -> list[str]:
-    """A ticked item may follow an open one only if the open one is in docs/blockers.md, and never past a gate."""
+    """A ticked item may follow an open one only if docs/blockers.md explains the open one.
+
+    An open gate stops everything after it. An item that was opened again, with "reopened" in its heading,
+    stops nothing that was already done.
+    """
     problems, waiting = [], []
+    headings = dict(re.findall(r"^#+ (\d+(?:\.\d+)+)\b(.*)$", blocked, re.M))
     for done, number, body in items:
+        is_gate = body.startswith("**Gate:**")
         if not done:
-            waiting.append(number)
-        elif waiting:
-            is_gate = body.startswith("**Gate:**")
-            unexplained = [n for n in waiting if is_gate or not re.search(rf"^#+ {re.escape(n)}\b", blocked, re.M)]
-            if unexplained:
-                problems.append(f"{number} is ticked but {', '.join(unexplained[:3])} is still open")
+            if "reopened" not in headings.get(number, "").lower():
+                waiting.append((number, is_gate))
+            continue
+        stopping = [n for n, gate in waiting if (is_gate or gate or n not in headings) and not number.startswith(f"{n}.")]
+        if stopping:
+            problems.append(f"{number} is ticked but {', '.join(stopping[:3])} is still open")
     return problems
+
+
+def check_phase_findings(gate: str, reviews: dict[str, dict]) -> list[str]:
+    """A gate closes only when no finding of its phase is open."""
+    return [f"{gate}: {number} still has an open finding: {finding.get('text', '')[:80]}"
+            for number, review in reviews.items() if number.split(".")[0] == gate.split(".")[0]
+            for finding in review.get("findings", []) if finding.get("open", True)]
+
+
+def changed_after_review(commit: str, review_file: str) -> list[str]:
+    """Files that changed between the reviewed commit and the first commit that accepts it (or now)."""
+    def git(*arguments: str) -> list[str]:
+        result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+        return result.stdout.split("\n")[:-1]
+    accepted = git("log", "--reverse", "--format=%H", "-G", '^verdict = "accept"', f"{commit}..HEAD", "--", review_file)
+    end = accepted[:1]
+    names = git("diff", "--name-only", commit, *end)
+    names += [] if end else git("ls-files", "--others", "--exclude-standard")
+    return [name for name in names if name not in ("CHECKLIST.md", "docs/blockers.md")
+            and not name.startswith("docs/reviews/")]
 
 
 def commit_is_known(commit: str) -> bool:
@@ -113,7 +140,7 @@ def main(arguments: list[str]) -> int:
                 problems.append(f"{name} changed, but tools/gates.lock was not updated")
     blockers = ROOT / "docs/blockers.md"
     problems += check_order(items, blockers.read_text(encoding="utf-8") if blockers.exists() else "")
-    reviewed = 0
+    reviews = {}
     for done, number, body in items:
         if not done or number in FOUNDING:
             continue
@@ -121,17 +148,21 @@ def main(arguments: list[str]) -> int:
         if not path.exists():
             problems.append(f"{number} is ticked without {path.relative_to(ROOT).as_posix()}")
             continue
-        reviewed += 1
         try:
-            review = tomllib.loads(path.read_text(encoding="utf-8"))
+            review = reviews[number] = tomllib.loads(path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as error:
             problems.append(f"{number}: {error}")
             continue
         found = check_review(number, body.startswith("**Gate:**"), review)
         if not commit_is_known(review.get("commit", "")):
             found.append("`commit` is not a full hash in this branch's history")
+        elif number not in BEFORE_THE_CHANGE_RULE:
+            changed = changed_after_review(review["commit"], f"docs/reviews/{number}.toml")
+            found += [f"{name} changed after the review" for name in changed]
+        if body.startswith("**Gate:**"):
+            problems += check_phase_findings(number, reviews)
         problems += [f"{number}: {text}" for text in found]
-    print("\n".join(problems) or f"{sum(d for d, _, _ in items)}/{len(items)} items done, {reviewed} reviews valid")
+    print("\n".join(problems) or f"{sum(d for d, _, _ in items)}/{len(items)} items done, {len(reviews)} reviews valid")
     return int(bool(problems))
 
 

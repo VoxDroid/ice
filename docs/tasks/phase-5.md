@@ -1,5 +1,7 @@
 # Phase 5: Freeze and tasks
 
+**For every item of this phase:** what is lowered to new Core IR instructions is also added to `core-ir.md`'s list in `docs/as-built.md`, to the validator, to the interpreter (`crates/ice_core/src/interpret/`) and to `crates/ice_clif`, and gets a run test in `tests/run/`. These files are allowed even if the card does not name them.
+
 ### 5.1
 **Read** memory.md section 6, reference.md section 4 (Counters). **Files** `ice_types/src/freeze.rs`, `ice_core`, `ice_rt/src/share.rs`.
 **Do** `ice T`, `freeze`, `share`, `thaw`, the `Freezable` bound, `E0308`, `E0309`. A handle is accepted wherever a read-only `T` is.
@@ -54,8 +56,8 @@
 **Test** Both versions give the same output for the same input. **Traps** These become the evidence for D1 and D2. A weak Rust version makes that evidence worthless.
 
 ### 5.12
-**Read** decisions.md D1 and D2. **Files** `docs/decisions.md`, `docs/reviews/5.12.toml`.
-**Do** Count lines without comments, and count uses of `Lock`, `Pool` and `.clone()`. Write down each place where M3 forced a detour. Compare with "Reopen if" and record keep or change.
+**Read** decisions.md D1 and D2. **Files** `docs/as-built.md`, `docs/reviews/5.12.toml`.
+**Do** Count lines without comments, and count uses of `Lock`, `Pool` and `.clone()`. Write down each place where M3 forced a detour. Compare with "Reopen if" and record the numbers. If a decision should change, that is a blocker for the owner.
 **Test** The counting script is in `tools/`, and its output is in the entry. **Traps** Report the numbers even if they look bad.
 
 ### 5.13

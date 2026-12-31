@@ -11,7 +11,7 @@ item: attr* "pub"? _decl
 attr: "@" NAME ("(" [args] ")")? ";"?
 _decl: use_decl | type_decl | static_decl | fn_decl | struct_decl | enum_decl | trait_decl | impl_decl | const_decl | test_decl | extern_decl
 
-use_decl: "use" NAME ("." NAME)* ("." "{" NAME ("," NAME)* ","? "}")?
+use_decl: "use" NAME ("." NAME)* ("." "{" NAME ("," NAME)* ","? ";"? "}")?
 path: NAME ("." NAME)*
 
 const_decl: "const" NAME ":" type "=" expr
@@ -56,9 +56,9 @@ enum_decl: "copy"? "enum" NAME generics? "{" variant (_fsep variant)* _fsep? "}"
 variant: NAME ("(" vfield ("," vfield)* ","? ")")?
 vfield: NAME ":" type | type
 trait_decl: "trait" NAME generics? (":" bound)? "{" (trait_item (";" trait_item)* ";"?)? "}"
-trait_item: "type" NAME (":" bound)? | fn_sig | fn_decl
+trait_item: "type" NAME (":" bound)? | attr* fn_sig | attr* fn_decl
 impl_decl: "impl" generics? path_type ("for" type)? "{" (impl_item (";" impl_item)* ";"?)? "}"
-impl_item: "type" NAME "=" type | "pub"? fn_decl
+impl_item: "type" NAME "=" type | attr* "pub"? fn_decl
 
 // ---- statements ----
 block: "{" (stmt (";" stmt)* ";"?)? "}"
@@ -75,7 +75,7 @@ stmt: "let" pattern (":" type)? "=" let_init
     | "while" expr block
     | "par"? "for" "mut"? pattern "in" (expr | "mut" range_expr) block
     | expr
-let_init: expr ("otherwise" block)? | "take" range_expr "otherwise" block          // block must leave the scope
+let_init: expr ("otherwise" block)? | ("take" | "mut") range_expr "otherwise" block          // block must leave the scope
         | "view" expr
         | "mut" "view" expr
 ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
@@ -115,7 +115,7 @@ MUL_OP: "*%" | "*|" | "*" | "/" | "%"
 args: arg ("," arg)* ","?
 arg: NAME ":" arg_value | arg_value
 arg_value: expr | mode range_expr             // so "take |x| ..." and "mut |x| ..." are always closures
-barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | "dyn" path_type | fn_type
+barg: expr | or_expr ".." | ".." or_expr | "..=" or_expr | ".." | "ice" type | "dyn" path_type | fn_type
 
 ?primary: literal | NAME | "self"
         | "(" expr ")" | "(" expr "," expr ("," expr)* ","? ")" | "(" ")"
@@ -125,10 +125,10 @@ barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | "dyn" path_type |
         | "arena" NAME block | "tasks" NAME block
 if_expr: "if" cond block ("else" (if_expr | block))?
 cond: expr | "let" pattern "=" subject
-subject: expr | "take" range_expr            // views the parts of a place, or moves them out with "take"
+subject: expr | ("take" | "mut") range_expr  // views the parts of a place, moves them out, or changes them
 match_expr: "match" subject "{" match_arm (_fsep match_arm)* _fsep? "}"
 match_arm: pattern ("if" expr)? "=>" (expr | block | jump)
-jump: "return" expr? | "fail" expr | "break" | "continue"
+jump: "return" expr? | "fail" expr | "break" expr? | "continue"
 
 literal: INT | FLOAT | STRING | CHAR | "true" | "false"
 

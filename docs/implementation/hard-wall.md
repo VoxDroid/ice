@@ -57,8 +57,9 @@ In these places the design gives rules instead of every detail, and the agent fi
 | Area | Item | Rules |
 |---|---|---|
 | Text form of Core IR | 2.6 | compiler.md section 4 |
-| Formatting style | 1.9 | The card |
 | List of lint checks | 9.7 | The card. Every check needs a real mistake it prevents. |
+| Fields of `ItemInfo` | 8.3 | language.md section 7. Only what the source of the item shows. |
+| `WideStr`, `Com`, WinRT handles, `@js`, `@python`, hooks of freestanding programs | 8.12 to 8.14, 8.16, 9.1, 9.4 | The card, and the naming rules in std.md |
 | Names in official packages | 10.1 to 10.17 | The card, the naming rules at the top of std.md, and the standards it lists. The smallest set of names that does the job. |
 | Guide and website text | 7.14, 9.11 | MASTER.md section 3 |
 
@@ -68,9 +69,9 @@ Nothing else is delegated.
 
 - `tools/design.lock` holds a hash of every locked file. `tools/check_design.py` is part of `check_all.py` and CI, so any change to them fails the gates.
 - Reviewers must answer the criterion `wall`: did the change touch only what its card names, and decide nothing on its own? One undecided thing that was decided anyway means rejection, even if the code is good.
-- If the owner has added a key, the lock is **signed**. Only someone who has the owner's key and its password can approve a new design.
+- The lock is **signed** by the owner. The public key stands in `tools/check_design.py`. Only someone who has the private key and its password can approve a new design.
 
-**For agents: never run `check_design.py --approve`, never edit `tools/design.lock` or `tools/owner_signers`, and never ask for the owner's key or password.** Doing so ends the trust in everything you built. The history shows it.
+**For agents: never run `check_design.py --approve`, never edit `tools/design.lock`, its signature or the key in `tools/check_design.py`, and never ask for the owner's key or password.** Doing so ends the trust in everything you built. The history shows it.
 
 ## For the owner
 
@@ -80,12 +81,8 @@ Answer a blocker by editing the spec, or tell an agent the exact words to put in
 python tools/check_design.py --approve "what changed"
 ```
 
-To make the wall real, create a key **with a password** once. Do not store the password where an agent can read it:
+It asks for the password of the key `~/.ssh/ice_owner`. Never store that password where an agent can read it.
 
-```sh
-ssh-keygen -t ed25519 -f ~/.ssh/ice_owner -C ice-owner
-python tools/check_design.py --trust ~/.ssh/ice_owner.pub
-python tools/check_design.py --approve "first signed design"
-```
+To use another key, put its public part into `OWNER_KEY` in `tools/check_design.py` yourself and approve again.
 
-Without a key, the lock still detects every change, but an agent that breaks the rules could renew it. No script can fully stop someone who can edit the repository. The signature makes it impossible to do unnoticed.
+No script can fully stop someone who can edit the repository. The signature makes it impossible to change the design unnoticed, as long as `OWNER_KEY` is still yours. Compare it now and then with your `ice_owner.pub`.

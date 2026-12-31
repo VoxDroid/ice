@@ -6,10 +6,11 @@ Version 0.1. Syntax is defined by [grammar.lark](grammar.lark), which wins if th
 
 A **package** is a folder with an `ice.toml` and a `src/` folder. Each `.icy` file is a module named by its path: `src/net/http.icy` is `net.http`. A program starts at `fn main` in `src/main.icy`. It takes `mut sys: System` or nothing. A library starts at `src/lib.icy`.
 
-- `use a.b.C` brings a name in. `use a.b.{C, D}` brings in several. There are no wildcard imports.
-- Everything is private to its module unless marked `pub`.
+- `use a.b.C` brings a name in. `use a.b.{C, D}` brings in several. There are no wildcard imports. The last part may be a module: after `use std.json`, write `json.parse(text)`. A path in code must start with a name that is in scope.
+- `use` looks first in the package itself, then for a package with the name of the first part: `std`, or one from `ice.toml`. `pub use` also makes the name available to others under this module.
+- Everything is private to its module unless marked `pub`. A field without `pub` can be read, written and named in `Point(x: ...)` or a pattern only inside its module.
 - Modules must not import each other in a circle. The compiler reports the whole circle.
-- `Option`, `Some`, `None`, `Result`, `Ok`, `Err`, `Error`, `assert`, `panic` and the built-in types are always available.
+- What stands under "Always available" and "`std.compare`" in [std.md](std.md), `Show`, and the built-in types can be used without `use`. A definition or `use` of the same name hides them.
 
 ## 2. Text
 
@@ -45,8 +46,8 @@ Escapes are `\n \r \t \0 \\ \" \' \$ \x7F \u{...}`. A literal that does not fit 
 A newline ends a statement when **all** of these hold:
 
 1. The innermost open bracket is not `(` or `[`.
-2. The last token could end a statement: a name, literal, `)`, `]`, `}`, `?`, `self`, `return`, `break` or `continue`.
-3. The next token is not `.`, `else` or `otherwise`.
+2. The last token is a name, `_`, a literal, `true`, `false`, `self`, `return`, `break`, `continue`, `)`, `]`, `}` or `?`.
+3. The next token does not begin with `.` and is not `else` or `otherwise`. Comments and empty lines are skipped to find it.
 
 So a line can end with an operator or start with `.`. A `;` can also be written by hand.
 
@@ -78,7 +79,10 @@ let name = user
 | `fn(A) -> B` | Function or closure parameter | no |
 
 - Sizes and indexes are `Int`. A negative index fails the same single check as one that is too large.
-- There are no silent conversions. `x.to[U8]()` stops the program if the value does not fit. `x.try_to[U8]()` returns an `Option`. `x.wrap_to[U8]()` cuts it.
+- There are no silent conversions, except that a `Never` fits every type. `x.to[U8]()` stops the program if the value does not fit. `x.try_to[U8]()` returns an `Option`. `x.wrap_to[U8]()` cuts it.
+- **Copy types** are the ones marked "yes" above, `Key[T]`, `Span`, `Ordering`, `Duration`, `Instant`, `DateTime`, `FileInfo`, and types declared with `copy`. A `copy` type may not contain a type parameter, and in a generic body a value of type `T` is never a copy type.
+- `[T]` and `dyn Trait` are allowed only as the type of a parameter, behind `view`, and `dyn` also in `Box`. Elsewhere they are `E0112`.
+- Number literals take their type from where they are used. If nothing decides it, they are `Int` or `F64`.
 - The compiler may reorder struct fields. `@layout(c)` fixes the C order.
 
 ## 4. Data
@@ -101,7 +105,7 @@ enum Shape {
 
 - Build a struct like a call, with every field named: `Point(x: 1.0, y: 2.0)`.
 - `copy struct` and `copy enum` are copied instead of moved. Every part must be a copy type.
-- `@derive` works with `Equal`, `Order`, `Hash`, `Show`, `Default`, `Clone` and `Json`. It is built into the compiler. There are no user macros.
+- `@derive` works with `Equal`, `Order`, `Hash`, `Show`, `Default`, `Clone` and `Json`. It is built into the compiler. `Default` cannot be derived for an enum (`E0409`). An unknown attribute, or one in the wrong place, is `E0112`.
 - `Option[ice T]` and `Option[List[T]]` must take no more space than the value alone.
 
 ## 5. Functions
@@ -113,14 +117,17 @@ fn use_it_up(take x: Str) -> Str { x }
 fn longer(a: Str, b: Str) -> view Str from a, b { if a.len() >= b.len() { a } else { b } }
 ```
 
-- The last expression of a block is its value.
-- Parameters are read-only unless marked. Callers repeat the mark: `change_it(mut s)`, `use_it_up(take s)`. A method's receiver is the exception: `s.push('!')`.
+- The last expression of a block is its value, unless a `;` that was written by hand follows it.
+- In a function with `! E`, the body and `return` give a `T`, which becomes `Ok`. Giving a `Result` there is `E0205`: write `f()?`.
+- Parameters are read-only unless marked. Callers repeat the mark: `change_it(mut s)`, `use_it_up(take s)`. A method's receiver is the exception: `s.push('!')`. The mark is needed only for places. [memory.md](memory.md) section 2 has the exact rule.
+- `self` stands first in a method. `x.f(a)` means `T.f(x, a)`, with the mode that `f` gives to `self`. Positional arguments come before named ones, otherwise `E0112`.
 - A `copy` argument is passed by value.
 - `-> view T from a` returns a view into `a`. The names after `from` are the only places it may point to.
-- `-> maybe view T from a` is for lookups that may find nothing. The body gives `Some(place)` or `None`. The caller can only test it, `match` it, use `otherwise`, or call `.clone()` to get an `Option[T]`.
+- `-> maybe view T from a` is for lookups that may find nothing. The body gives `Some(place)`, `None`, or a call that itself returns a `maybe view` into the same sources. The caller can only test it, `match` it, use `otherwise`, or call `.clone()` to get an `Option[T]`.
 - `-> mut view T from a` lends a place to change: `counts.at_or_default(take key) += 1`. A library must not return an object that holds a view, such as the "entry" or "iterator" objects of other languages.
 - `-> each T` and `-> each view T from a` are **each functions**. They `yield` items to a `for` loop, and can only be called in the head of one.
 - Arguments are evaluated left to right, and places are borrowed after that. See [memory.md](memory.md), section 3. Parameters may have constant defaults, and callers may name arguments.
+- A `const` holds numbers, `Bool`, `Char`, text, and tuples, arrays, structs and enums made of these. Anything else, and constants that need each other in a circle, are `E0501`.
 - `const fn` can run at compile time. It cannot use capabilities, `unsafe` or tasks. It stops with an error after a step limit.
 
 ```ice
@@ -156,9 +163,13 @@ for mut item in mut items { item.count += 1 }
 for i in 0..10 { step(i) }
 ```
 
-- `for x in e` calls `e.each()`, and `for mut x in mut e` calls `e.each_mut()`, unless `e` is itself a call to an each function. The loop body is compiled into the each function as a borrowed closure, so no iterator object exists and nothing has to store a view. `break`, `return` and `fail` in the body end the each function and drop its variables.
+- `for x in e` calls `e.items()`, and `for mut x in mut e` calls `e.items_mut()`, unless `e` is a range or itself a call to an each function.
+- A range is not a value. `a..b` stops before `b` and `a..=b` includes it. Both are allowed only after `in` and inside `[ ]`, otherwise `E0112`. If `a` is larger than `b`, a loop does nothing and a slice panics.
+- What can stand left of `=` and `+=`: a name, a field, an element, or a call that returns a `mut view`. For `=` also a tuple of these. Everything else is `E0105`. The loop body is compiled into the each function as a borrowed closure, so no iterator object exists and nothing has to store a view. `break`, `return` and `fail` in the body end the each function and drop its variables.
 - `match` must cover every case. A missing case is an error that lists it.
-- Matching on a variable views its parts. `match take x` moves them out.
+- Matching on a variable views its parts. `match take x` moves them out, and `match mut x` lets the arms change them. The same words work after `if let P =` and before `otherwise`.
+- In a pattern, a name alone that is a case of the matched enum means that case. Any other name is new and holds the value. In expressions, a case is written with its type, `Shape.Nothing`, except `Some`, `None`, `Ok` and `Err`.
+- A pattern may leave out fields of a struct or case only by naming the others and ending with `_`: `Point(x: a, _)`.
 - `if`, `match`, `loop`, `do`, `arena` and `tasks` are expressions.
 - Conditions must be `Bool`.
 - `defer { ... }` runs when the scope ends, together with drops, newest first, including after `fail`. `return e` works out `e` before that. It does not run after a panic.
@@ -169,6 +180,16 @@ for i in 0..10 { step(i) }
 ```ice-bad
 fn wrong(a: Int, b: Int, c: Int) -> Bool { a < b < c }
 ```
+
+Both sides have the same type, and a wrong type is `E0205`:
+
+| Operators | Accepted types |
+|---|---|
+| `+ - * /`, prefix `-` | Numbers, but prefix `-` not for unsigned types. Also types with the traits of `std.ops`. |
+| `%`, `+%` and `+\|` and the like, `& \| ^ ~`, `<< >>` | Integers. The shift amount is an `Int`. |
+| `== !=` | Types with `Equal` |
+| `< <= > >=` | Numbers, and types with `Order` |
+| `and or not` | `Bool`. The right side is worked out only if it is needed. |
 
 | Operation | Rule |
 |---|---|
@@ -196,6 +217,8 @@ struct Wrapper[T: Clone + Show, const N: Int] {
 
 - Bodies are checked once, using only the bounds. An error never appears inside a library because of the caller's type.
 - Each used combination of types is compiled separately. Combinations with identical machine code may be merged.
+- The type `Item` of a type parameter `S: Store` is written `S.Item`.
+- An `impl` of a trait has exactly the functions of the trait, with the same signatures, and may leave out those with a body. Otherwise `E0404`.
 - An `impl` must be in the module's package of either the trait or the type. Two that overlap are an error.
 - Method lookup order: the type's own methods, then traits in scope. A tie is an error.
 - `dyn Shape` stands for any type that implements `Shape`, chosen while the program runs. It is allowed only as a parameter (`x: dyn Shape`) and in a `Box[dyn Shape]`. The trait may not have generic methods, `const` parameters or `Self` in a result.
@@ -212,13 +235,14 @@ There are two kinds, and they never mix.
 | Effect | Normal return value | Message, stack trace, the process ends |
 | Can be caught | Yes, it is a `Result[T, E]` | No |
 
-- `?` converts the error if the function's error type implements `From` for it. `Error` accepts any error that has `Show`.
+- `?` works on a `Result` and on a call that can fail. It gives the value, or leaves the nearest function or `take` closure with the error. If that function has no `! E` and returns no `Result`, it is `E0410`.
+- `fail e` and `?` convert the error if the function's error type implements `From` for it. `Error` accepts any error that has `Show`.
 - Ignoring a `T ! E` result is a compile error.
 - **A panic ends the process.** Nothing in the program can observe memory afterwards. So the optimiser may run a check early, provided no output, input, `Lock` or `unsafe` action between the two points is skipped or added (D8).
 
 ## 9. Capabilities
 
-`main` receives `sys: System`, which holds `files`, `net`, `clock`, `random`, `env`, `args`, `out`, `err` and `processes`. A function can use one only if it is passed in.
+`main` receives `sys: System`, which holds `files`, `net`, `clock`, `random`, `env`, `args`, `out`, `err`, `input` and `processes`. A function can use one only if it is passed in.
 
 ```ice
 fn load(files: Files, path: Str) -> Config ! Error {
@@ -271,7 +295,7 @@ fn with_fee(cents: Int) -> Int { cents + cents / 100 + 1 }
 
 ## 11. Tests
 
-`test "name" { }` blocks sit next to the code and run with `ice test`. `assert(a == b)` shows both values when it fails.
+`test "name" { }` blocks sit next to the code and run with `ice test`. `assert(a == b)` shows both values when it fails. Two tests in one module with the same name are `E0203`. A function `@bench fn name(mut bench: Bench)` is a benchmark for `ice bench`, see `std.testing`.
 
 ## 12. Small questions, settled
 

@@ -52,6 +52,8 @@ trait Box[T] {                                               // reads and writes
     fn into(take self) -> T
 }
 
+fn swap[T](mut a: T, mut b: T) { swap(mut a, mut b) }
+fn replace[T](mut place: T, take value: T) -> T { replace(mut place, take value) }   // the old value
 fn assert(condition: Bool) { }                               // panics if it is false
 fn panic(message: Str) -> Never { panic(message) }
 fn debug(message: Str) { }
@@ -108,7 +110,7 @@ trait Float {
     fn to_bits(self) -> U64                                  // U32 for F32
     fn from_bits(bits: U64) -> Self                          // U32 for F32
     fn total_compare(self, other: Self) -> Ordering          // the total order of IEEE 754
-    fn to[U](self) -> U                                      // to an integer: cuts the fraction, panics if it does not fit
+    fn to[U](self) -> U                                      // to an integer: cuts the fraction, panics for NaN or if it does not fit
     fn try_to[U](self) -> Option[U]
 }
 
@@ -166,6 +168,24 @@ trait FromText { fn from_text(text: Str) -> Self ! ParseError }   // all number 
 
 `s[a..b]` gives a view of bytes `a` to `b` and panics if a cut is out of bounds or inside a character. `s[i]` on text is an error (`E0205`): use `byte` or `chars`. Numbers are parsed as in source, with an optional `-` and without `_` or type endings. Whitespace is not allowed.
 
+### Pointers
+
+Only in `unsafe`, except `of`, `null` and `is_null`.
+
+```ice
+trait Pointer[T] {                                           // a copy type, never Sendable
+    fn of(items: [T]) -> Pointer[T]                          // the first item. Text for C must end in \\0.
+    fn of_mut(mut items: [T]) -> Pointer[T]
+    fn null() -> Pointer[T]
+    fn is_null(self) -> Bool
+    fn read(self) -> T                                       // T must be a copy type
+    fn write(self, value: T)
+    fn offset(self, items: Int) -> Pointer[T]
+    fn from_box(take value: Box[T]) -> Pointer[T]
+    fn into_box(self) -> Box[T]                              // exactly once for each from_box
+}
+```
+
 ### Handles
 
 Every `ice T` has `fn share(self) -> ice T`. `thaw` and `freeze` are keywords.
@@ -202,7 +222,7 @@ copy struct Span { pub start: Int, pub end: Int }            // from start up to
 trait Span { fn len(self) -> Int }
 ```
 
-`"${x}"` needs `Show`. Floats print as the shortest text that reads back as the same number, always with `.0` or an exponent. An exponent is used below `1e-5` and from `1e16` on, as in `1.5e-7`. Not-a-number prints as `NaN`, infinity as `inf` and `-inf`. A derived `Show` prints as the value would be written: `Point(x: 1.0, y: 2.0)`, `Circle(radius: 2.0)`, `[1, 2]`, `("a", 1)`. Text inside other values is printed with quotes and escapes, and text alone without.
+`"${x}"` needs `Show`. Floats print as the shortest text that reads back as the same number, always with `.0` or an exponent. An exponent is used below `1e-5` and from `1e16` on, as in `1.5e-7`. Not-a-number prints as `NaN`, infinity as `inf` and `-inf`, and negative zero as `-0.0`. `F32` uses the digits that are enough for `F32`. A derived `Show` prints as the value would be written: `Point(x: 1.0, y: 2.0)`, `Circle(radius: 2.0)`, `[1, 2]`, `("a", 1)`. Text inside other values is printed with quotes and escapes, and text alone without.
 
 ## `std.collections`
 
@@ -622,6 +642,7 @@ fn sha256(bytes: [U8]) -> Array[U8, 32] { sha256(bytes) }
 ## `std.testing`
 
 ```ice
+trait Bench { fn run[R](mut self, mut f: fn() -> R) }        // measures f, called once in each @bench function
 trait Tape {                                                 // random input that can be made simpler
     fn int(mut self, low: Int, high: Int) -> Int             // both ends included
     fn float(mut self) -> F64                                // any float, also NaN and infinity

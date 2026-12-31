@@ -28,7 +28,7 @@ fn main(mut sys: System) ! Error {
         for query in ["frost", "melt", "snow"] {
             let shared = index.share()
             let word = query.clone()
-            group.spawn(take || count(shared, word))
+            group.spawn(take || assert(count(shared, word) >= 0))
         }
     }
 }

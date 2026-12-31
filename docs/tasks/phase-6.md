@@ -60,4 +60,4 @@
 ### 6.14
 **Read** MASTER.md section 2. **Files** `docs/reviews/6.14.toml`.
 **Do** Compare the report with P1, P2 and P4. If one fails, take the largest loss, find its cause with a profiler, fix it and measure again.
-**Test** The auditor runs the benchmarks again. **Traps** If a target cannot be reached after the ten largest losses were studied, write that in `docs/performance.md` and `docs/decisions.md` with the numbers. Only then may the gate pass with the measured value.
+**Test** The auditor runs the benchmarks again. **Traps** If a target cannot be reached after the ten largest losses were studied, write that in `docs/performance.md` and `docs/as-built.md` with the numbers. Only then may the gate pass with the measured value.

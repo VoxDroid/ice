@@ -28,6 +28,8 @@ Each role is a new agent or a new session with an empty context. If the tool can
 4. **If accepted,** commit the verdict file and the ticked box together: `3.8: accepted`.
 5. After three rejections of one item, write the disagreement in `docs/blockers.md`. The next builder starts the item again from the spec instead of patching.
 
+Between the reviewed commit and the commit that ticks the box, only `docs/reviews/`, `CHECKLIST.md` and `docs/blockers.md` may change. `check_reviews.py` checks this. So start the next item after the tick, or fix minor findings in a commit after it.
+
 Do not squash or rebase commits that a verdict names, because the script looks them up.
 
 ### Reviewer prompt
@@ -82,7 +84,7 @@ For each **Gate** item the auditor does all of the above for the phase as a whol
 3. Confirms that no minor finding of the phase is open.
 4. Uses the program the way a new user would, following only the docs, and records what was confusing.
 
-If a rechecked item fails, its box is opened again and the phase stays open.
+If a rechecked item fails, its box is opened again and the phase stays open. Add a heading with the word "reopened" to `docs/blockers.md`, such as `## 3.8 Reopened after the audit`, so that finished later items stay valid. Remove it when the item is accepted again.
 
 ## Changing a gate
 

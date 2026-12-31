@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Top to bottom. A crate may use only crates that stand below it.
 ORDER = ["ice_cli", "ice_lsp", "ice_bench", "ice_driver", "ice_pack", "ice_lint", "ice_llvm", "ice_clif", "ice_opt",
          "ice_own", "ice_core", "ice_types", "ice_fmt", "ice_syntax", "ice_base", "ice_rt"]
-ALLOWED = ["cranelift-*", "object", "rayon", "toml_edit", "lsp-types", "sha2"]
+ALLOWED = ["cranelift-*", "object", "rayon", "toml_edit", "lsp-types", "serde_json", "sha2"]
 ALLOWED_IN_TESTS = [*ALLOWED, "proptest", "insta"]
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"  # as cargo metadata writes it
 
@@ -37,6 +37,8 @@ def check_dependency(crate: str, dependency: dict, workspace: set[str]) -> str |
         return f"ice_rt depends only on the platform, not on {name}"
     if dependency["source"] != CRATES_IO:
         return f"{crate} must take {name} from crates.io"
+    if name == "serde_json" and crate != "ice_lsp":
+        return f"serde_json is only for ice_lsp, not for {crate}"
     if is_allowed(name, ALLOWED_IN_TESTS if for_tests else ALLOWED):
         return None
     if is_allowed(name, ALLOWED_IN_TESTS):

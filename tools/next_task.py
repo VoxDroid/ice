@@ -32,13 +32,38 @@ def missing_fields(card: str) -> list[str]:
     return [field for field in FIELDS if f"**{field}**" not in card]
 
 
+def choose(items: list[tuple[bool, str, str]], wanted: str | None, blocked: str) -> tuple[bool, str, str] | str:
+    """The wanted item, or the first open one that is not blocked. Otherwise a sentence for the agent."""
+    if wanted:
+        return next((item for item in items if item[1] == wanted), f"no item {wanted}")
+    explained = set(re.findall(r"^#+ (\d+(?:\.\d+)+)\b", blocked, re.M))
+    skipped = []
+    for item in items:
+        done, number, body = item
+        if done:
+            continue
+        if number in explained:
+            skipped.append(number)
+            continue
+        if skipped and body.startswith("**Gate:**"):
+            break
+        if any(other.startswith(f"{number}.") and not is_done for is_done, other, _ in items):
+            continue  # its sub-items come first
+        return item
+    if skipped:
+        return f"Only blocked items are left before the next gate: {', '.join(skipped)}. Ask the owner to answer docs/blockers.md."
+    return "Every box is ticked. Ice is finished."
+
+
 def main(arguments: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     items = read_items((ROOT / "CHECKLIST.md").read_text(encoding="utf-8"))
     wanted = [a for a in arguments if not a.startswith("--")]
-    chosen = next((i for i in items if (i[1] == wanted[0] if wanted else not i[0])), None)
-    if chosen is None:
-        print(f"no item {wanted[0]}" if wanted else "Every box is ticked. Ice is finished.")
+    blockers = ROOT / "docs/blockers.md"
+    blocked = blockers.read_text(encoding="utf-8") if blockers.exists() else ""
+    chosen = choose(items, wanted[0] if wanted else None, blocked)
+    if isinstance(chosen, str):
+        print(chosen)
         return int(bool(wanted))
     _, number, body = chosen
     if "--review" in arguments:

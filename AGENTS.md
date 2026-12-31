@@ -8,13 +8,32 @@ You are building Ice, a memory-safe systems language. The design is finished. Yo
 2. Run `python tools/next_task.py`. It prints the next item and its card. Read what the card names under **Read**.
 3. Run `python tools/check_all.py`. If it fails before you change anything, fix that first.
 
-First time on a machine: install Python 3.11 or newer and Rust with `rustup`, then run the commands below. On Windows, clone into a short path such as `C:\dev\ice`, because the linker fails on very long paths.
+### First time on a machine
+
+You need Git, Python 3.11 or newer, OpenSSH (for `ssh-keygen`), a C linker, and Rust from [rustup](https://rustup.rs). On Debian or Ubuntu:
 
 ```sh
+sudo apt-get install -y git build-essential openssh-client python3-venv
+```
+
+Then, on every system, in the repository:
+
+```sh
+rustup toolchain install stable --component clippy,rustfmt
 rustup toolchain install nightly --component llvm-tools
 cargo install cargo-llvm-cov --locked
-python -m pip install lark
+python3 -m venv .venv
+.venv/bin/python -m pip install lark==1.3.1
 ```
+
+Run every script with that Python: `.venv/bin/python tools/check_all.py`, or activate the environment first. On Windows the path is `.venv\Scripts\python`, and the repository must be in a short folder such as `C:\dev\ice`, because the linker fails on very long paths.
+
+### Branches
+
+- One agent works on the repository at a time, on one branch. Two agents would take the same item.
+- Work on the branch the owner names. If they name none, use `build/phase-N`, and open one pull request for it, so that CI runs.
+- Merge only with a merge commit, never by squash or rebase, and only if the owner says so or has allowed it for the session.
+- Items 2.12, 5.13, 8.17 and phase 13 need Windows or macOS. CI runs those on free machines while the repository is public. Item 8.17 and phase 13 also need a real Windows 11 desktop: if you have none, log a blocker for the owner.
 
 ## The loop
 
@@ -85,4 +104,4 @@ You can do good work here. Keep to these limits:
 
 ## Only the owner does these
 
-None of them block the checklist: uploading the social preview image, making the repository public, trademark checks, and announcing the release.
+Uploading the social preview image, trademark checks and announcing the release do not block the checklist. Signing design changes, answering `docs/blockers.md`, keeping the repository public, and lending a Windows 11 desktop for 8.17 and phase 13 do.

@@ -55,8 +55,20 @@ class ReviewTests(unittest.TestCase):
         items = reviews.read_items("- [x] 1.1 A\n- [ ] 1.2 B\n- [x] 1.3 C\n")
         self.assertEqual(len(reviews.check_order(items, "")), 1)
         self.assertEqual(reviews.check_order(items, "## 1.2 waiting for a fix\n"), [])
-        gate = reviews.read_items("- [ ] 1.2 B\n- [x] 1.3 **Gate:** C\n")
-        self.assertEqual(len(reviews.check_order(gate, "## 1.2 waiting\n")), 1)
+        for text, blocked, count in [
+            ("- [ ] 1.2 B\n- [x] 1.3 **Gate:** C\n", "## 1.2 waiting\n", 1),
+            ("- [ ] 1.3 **Gate:** C\n- [x] 2.1 D\n", "## 1.3 waiting\n", 1),
+            ("- [ ] 1.2 B\n- [x] 1.3 **Gate:** C\n- [x] 2.1 D\n", "## 1.2 Reopened after a recheck\n", 0),
+            ("- [ ] 1.2 B\n- [x] 1.2.1 Part\n", "", 0),
+            ("- [ ] 1.2 B\n- [x] 1.20 Other\n", "", 1),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(len(reviews.check_order(reviews.read_items(text), blocked)), count)
+
+    def test_a_gate_needs_closed_findings(self):
+        found = {"1.1": {"findings": [{"text": "a", "open": True}, {"text": "b", "open": False}]},
+                 "2.1": {"findings": [{"text": "c"}]}, "1.2": {}}
+        self.assertEqual(reviews.check_phase_findings("1.9", found), ["1.9: 1.1 still has an open finding: a"])
 
     def test_a_made_up_commit_is_rejected(self):
         for commit in ("", "HEAD", "0" * 40):
@@ -75,6 +87,20 @@ class CardTests(unittest.TestCase):
         self.assertEqual(len(check_tasks.find_problems(["1.1", "1.2"], {"1.1": "**Read** a", "1.3": self.CARD})), 3)
 
 
+class NextTaskTests(unittest.TestCase):
+    def test_the_right_item_is_chosen(self):
+        items = reviews.read_items("- [x] 1.1 A\n- [ ] 1.2 B\n- [x] 1.2.1 P\n- [ ] 1.2.2 Q\n- [ ] 1.3 C\n"
+                                   "- [ ] 1.4 **Gate:** D\n- [ ] 2.1 E\n")
+        def number(wanted=None, blocked=""):
+            return next_task.choose(items, wanted, blocked)[1]
+        self.assertEqual(number(), "1.2.2")
+        self.assertEqual(number("2.1"), "2.1")
+        self.assertEqual(number(blocked="## 1.2 x\n## 1.2.2 y\n"), "1.3")
+        self.assertIn("1.3", next_task.choose(items, None, "## 1.2 x\n## 1.2.2 y\n## 1.3 z\n"))
+        self.assertEqual(next_task.choose(items, "9.9", ""), "no item 9.9")
+        self.assertIn("finished", next_task.choose(items[:1], None, ""))
+
+
 class DesignTests(unittest.TestCase):
     def test_changes_and_false_signatures_are_found(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -83,8 +109,13 @@ class DesignTests(unittest.TestCase):
                 copy_to = root / path.relative_to(check_design.ROOT)
                 copy_to.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(path, copy_to)
-            run = lambda *arguments: check_design.main(list(arguments), root)
-            self.assertEqual(run("--approve", "first design"), 0)
+            keys = {}
+            for name in ("owner", "agent"):
+                command = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", str(root / name)]
+                subprocess.run(command, check=True)
+                keys[name] = (root / f"{name}.pub").read_text(encoding="utf-8").strip()
+            run = lambda *arguments: check_design.main(list(arguments), root, keys["owner"])
+            self.assertEqual(run("--approve", "first design", str(root / "owner")), 0)
             self.assertEqual(run(), 0)
             master = root / "docs/MASTER.md"
             master.write_text(master.read_text(encoding="utf-8") + "\nmore\n", encoding="utf-8")
@@ -92,12 +123,9 @@ class DesignTests(unittest.TestCase):
             spec = root / "docs/spec/memory.md"
             spec.write_text(spec.read_text(encoding="utf-8") + "\nmore\n", encoding="utf-8")
             self.assertEqual(run(), 1)
-
-            for name in ("owner", "agent"):
-                command = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(root / name)]
-                subprocess.run(command, check=True)
-            self.assertEqual(run("--trust", str(root / "owner.pub")), 0)
             self.assertEqual(run("--approve", "signed by someone else", str(root / "agent")), 0)
+            self.assertEqual(run(), 1)
+            (root / check_design.SIGNATURE).unlink()
             self.assertEqual(run(), 1)
             self.assertEqual(run("--approve", "signed by the owner", str(root / "owner")), 0)
             self.assertEqual(run(), 0)
@@ -130,6 +158,7 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(self.problems("ice_clif", ("cranelift-object", None), ("object", "build")), [])
         self.assertEqual(self.problems("ice_syntax", ("ice_base", None), ("proptest", "dev"), ("rayon", "dev")), [])
         self.assertEqual(self.problems("ice_rt", ("proptest", "dev")), [])
+        self.assertEqual(self.problems("ice_lsp", ("serde_json", None)), [])
 
     def test_forbidden_dependencies_are_named(self):
         cases = [
@@ -142,6 +171,7 @@ class DependencyTests(unittest.TestCase):
             ("ice_driver", ("insta", None), "only in [dev-dependencies]"),
             ("ice_driver", ("proptest", "build"), "only in [dev-dependencies]"),
             ("ice_rt", ("object", None), "only on the platform"),
+            ("ice_driver", ("serde_json", None), "only for ice_lsp"),
         ]
         for crate, dependency, reason in cases:
             with self.subTest(crate=crate, dependency=dependency):
@@ -186,13 +216,11 @@ class DependencyTests(unittest.TestCase):
 
 class DocumentTests(unittest.TestCase):
     FILES = {
-        "docs/evidence.md": "| E1 | fact |\n",
-        "docs/decisions.md": "| D1 | choice |\n",
+        "docs/evidence.md": "| E1 | fact |\n", "docs/decisions.md": "| D1 | choice |\n",
         "docs/implementation/reference.md": "## 2. Codes\n| `E0001` | text |\n",
-        "docs/spec/memory.md": "# Memory: `mut` & more\n\n## Same\n\n## Same\n\n## 11. Errors\n| `E0301` | moved |\n",
-        "docs/spec/odd.md": "   # In three\n\n> ## In a quote\n\nUnder\n---\n\n## _Emph_ a_b_c\n\n<a id=\"own\"></a>\n"
-                            "<!--\n# Hidden\n-->\n~~~\n# Fenced\n~~~\n",
-        "docs/a b.md": "", "docs/f(1).md": "", "docs/empty/file.txt": "",
+        "docs/spec/memory.md": "# Memory: `mut` & more\n\n## Same\n\n## Same\n\n## Same-1\n\n```\n## Hidden\n```\n\n"
+                               "## 11. Errors\n| `E0301` | moved |\n",
+        "docs/as-built.md": "| `W0100` | lint |\n", "docs/empty/file.txt": "",
     }
 
     def problems(self, text, name="docs/page.md"):
@@ -202,44 +230,42 @@ class DocumentTests(unittest.TestCase):
     def test_good_documents_pass(self):
         for text in [
             "[a](spec/memory.md) [b](spec/memory.md#same-1) [c](empty) [d](#here) [e](../docs)\n# Here\n",
-            "[a](spec/memory.md#memory-mut--more)", "[w](https://example.com/none) [m](mailto:a@b.c) [n](//b.c/d)",
-            "[a](a%20b.md) [b](<a b.md>) [c](f(1).md) [d](spec/memory.md?plain=1 'T') [e](empty \"T\") [f](empty (T))",
-            "[a](spec/odd.md#in-three) [b](spec/odd.md#in-a-quote) [c](spec/odd.md#under) [d](spec/odd.md#own)",
-            "[a](spec/odd.md#emph-a_b_c)", "[x][r]\n\n[r]: spec/memory.md\n", "<img src='empty/file.txt'>",
-            "`f[a](b)` and ``x ` [a](b)`` over `two\n[a](b)` lines", "<!-- [a](b)\n\nE99 -->", "\\[a\\](b)",
-            "```ice\nf[a](b) // E99\n```\n", "- list\n\n  ~~~\n  [a](b)\n  ```\n  ~~~\n", "````\n```\n[a](b)\n````\n",
-            "A fact (E1), a choice D1, codes E0001 and `E0301`. `E99` is code.", "[a](spec/memory.md)\r\n(E1)\r\n",
+            "[a](spec/memory.md#memory-mut--more) [b](spec/memory.md#same-1-1)",
+            "[w](https://example.com/wiki/E12#D99) [m](mailto:a@b.c)", '<img src="empty/file.txt" width="9">',
+            "`f[a](b)`, ``x ` [a](b)`` and `E99`", "```ice\nf[a](b) // E99 ~~~ `\n```\n", "1. a\n\n   ````\n```\n[a](b)\n   ````\n",
+            "- [ ] open\n- [x] done\n\n---\n\n| a |\n|---|\n", "A fact (E1), a choice D1, codes E0001, `E0301` and W0100.",
+            "[a](spec/memory.md)\r\n(E1)\r\n", "0xE0999, AE0999 and E09990 are no codes",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.problems(text), [])
 
     def test_each_mistake_is_found_with_its_line(self):
+        links, fence = 'write links as [text](target) or href="target"', "a code fence stands alone on its line"
         for text, reason in [
-            ("\n[a](missing.md)", "2: missing.md does not exist"),
-            ("[a](missing.md 'T')", "1: missing.md does not exist"),
-            ("[a](missing.md (T))", "1: missing.md does not exist"),
-            ("[a](<no such.md>)", "1: no such.md does not exist"),
-            ("[x][r]\n\n[r]: missing.md", "3: missing.md does not exist"),
-            ("<a class='b' href=\"missing.md\">x</a>", "1: missing.md does not exist"),
-            ("[a](Spec/Memory.md)", "1: Spec/Memory.md does not exist"),
-            ("[a](../../outside.md)", "1: ../../outside.md does not exist"),
-            ("[a](/docs/spec/memory.md)", "1: /docs/spec/memory.md does not exist"),
-            ("a ` tick\n\n[a](missing.md)\n\nmore ` tick", "3: missing.md does not exist"),
-            ("type \\` then [a](missing.md) then \\`", "1: missing.md does not exist"),
-            ("```a``` text\n[a](missing.md)", "2: missing.md does not exist"),
-            ("[a](spec#same)", "1: docs/spec has no heading for #same"),
-            ("[a](spec/memory.md#same-2)", "1: docs/spec/memory.md has no heading for #same-2"),
-            ("[a](spec/odd.md#hidden)", "1: docs/spec/odd.md has no heading for #hidden"),
-            ("[a](spec/odd.md#fenced)", "1: docs/spec/odd.md has no heading for #fenced"),
+            ("\n[a](missing.md)", "2: missing.md does not exist"), ("[a](Spec/Memory.md)", "1: Spec/Memory.md does not"),
+            ("[a](../../outside.md)", "1: ../../outside.md does not"), ("[a](/docs/spec/memory.md)", "1: /docs/spec/memory.md does"),
+            ('<a class="b" href="missing.md">x</a>', "1: missing.md does not exist"), ("[a](a%20b.md)", "1: a%20b.md does not"),
+            ("[a](missing.md 'T')", f"1: {links}"), ("[a](<no such.md>)", f"1: {links}"), ("[a](spec\\memory.md)", f"1: {links}"),
+            ("[a](f(1).md)", f"1: {links}"), ("[a](\nb.md)", f"1: {links}"), ("<a href='b'>", f"1: {links}"),
+            ("<a href=b>", f"1: {links}"), ("<a HREF = \"b\">", f"1: {links}"),
+            ("> [r]: missing.md", "1: write links as [text](target), not as"), ("- [^1]: note", "1: write links as [text](target), not"),
+            ("a ` tick\n[a](spec/memory.md) ` b", "1: this backtick has no partner"), ("\\` a", "1: this backtick has no"),
+            ("~~~\na\n~~~", "1: write code fences with"), ("```a``` b", None), ("- ```", f"1: {fence}"), ("> ```", f"1: {fence}"),
+            ("```a b\nc", f"1: {fence}"), ("text\n```\n[a](b)", "2: this code fence is not closed"),
+            ("````\n```\n", "1: this code fence is not closed"), ("Title\n---", "2: put an empty line before"),
+            ("Title\n===", "2: put an empty line before"), ("## <b>x</b>", "1: a heading starts"), ("## _x_", "1: a heading starts"),
+            ("##x", "1: a heading starts"), ("  ## x", "1: a heading starts"),
+            ("[a](spec#same)", "1: docs/spec has no heading for #same"), ("[a](spec/memory.md#hidden)", "1: docs/spec/memory.md has no"),
             ("# Here\n[a](#there)", "2: docs/page.md has no heading for #there"),
-            ("text\n```\n[a](b)", "2: this code fence is not closed"),
-            ("```\ncode\n```\n(E2)", "4: E2 is not in docs/evidence.md"),
-            ("see D12", "1: D12 is not in docs/decisions.md"),
-            ("`E0002`", "1: E0002 is not a documented code"),
-            ("W0001", "1: W0001 is not a documented code"),
+            ("```\ncode\n```\n(E2)", "4: E2 is not in docs/evidence.md"), ("see D12", "1: D12 is not in docs/decisions.md"),
+            ("`E0002`", "1: E0002 is not a documented code"), ("W0001_name", "1: W0001 is not a documented code"),
         ]:
             with self.subTest(text=text):
-                self.assertEqual(self.problems(text), [f"docs/page.md:{reason}"])
+                found = self.problems(text)
+                if reason is None:
+                    self.assertEqual(found, [])
+                    continue
+                self.assertTrue(found and found[0].startswith(f"docs/page.md:{reason}"), found)
 
     def test_a_code_counts_only_in_the_right_section(self):
         text = "## 2. Codes\n| `E0001` | text |\n## 3. Other\n| `E0999` | no |\n"
@@ -252,7 +278,8 @@ class DocumentTests(unittest.TestCase):
     def test_codes_are_checked_in_source_and_tests_only(self):
         for name in ("crates/a/src/lib.rs", "tests/ui/a.stderr"):
             self.assertEqual(self.problems("E0001 E0002", name), [f"{name}:1: E0002 is not a documented code"])
-        self.assertEqual(self.problems("E0002", "tools/a.py"), [])
+        for name in ("tools/a.py", "docs/reviews/1.1.toml"):
+            self.assertEqual(self.problems("E0002", name), [])
 
 
 if __name__ == "__main__":

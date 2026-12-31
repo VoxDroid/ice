@@ -27,14 +27,14 @@ Dependencies go only downward in this table. CI checks that.
 
 The standard library is written in Ice, in `std/`.
 
-**Allowed dependencies:** `cranelift-*`, `object`, `rayon`, `toml_edit`, `lsp-types`, `sha2` and, for tests, `proptest` and `insta`. Anything else needs a decision entry. `ice_rt` depends only on the platform. Only `ice_rt` may contain `unsafe`.
+**Allowed dependencies:** `cranelift-*`, `object`, `rayon`, `toml_edit`, `lsp-types`, `serde_json`, `sha2` and, for tests, `proptest` and `insta`. Anything else needs a decision entry. `serde_json` is only for `ice_lsp`. `ice_rt` depends only on the platform. Only `ice_rt` may contain `unsafe`.
 
 ## 2. Stages
 
 | Stage | Input to output | Notes |
 |---|---|---|
 | Lex | Text to tokens | One pass. Applies the newline rule. Never fails: bad input becomes an error token. |
-| Parse | Tokens to tree | Hand-written recursive descent, one token of lookahead. Must accept exactly what `grammar.lark` accepts. Recovers at `;`, `}` and item keywords. |
+| Parse | Tokens to tree | Hand-written recursive descent, at most two tokens of lookahead. Must accept what `grammar.lark` accepts, apart from the errors that task 1.6 names. Recovers at `;`, `}` and item keywords. |
 | Names | Tree to item table | Finds import circles. |
 | Signatures | Item table to typed signatures | Everything other modules may depend on. |
 | Bodies | One body to a typed body | In parallel. Bidirectional inference inside one body only. |
@@ -97,7 +97,7 @@ One function at a time, using only the signatures of the functions it calls.
 3. **Sources.** Forward data flow. Each view maps to a set of places. Join is union. Calls use the `from` list. Repeat until nothing changes.
 4. **Conflicts.** At each write, move, drop, `yield` or new `mut view` of a place, look for a live view whose sources overlap it. At each read or new `view`, look for a live `mut view` that overlaps it. Reports `E0303`, `E0304`.
 5. **Calls.** Compare the sources of every `mut` and `take` argument with those of every other argument, including what plain closures use. Reports `E0302`, `E0312`, `E0314`.
-6. **Escapes.** Check stores, captures and returns. Reports `E0305`, `E0306`, `E0310`, `E0311`.
+6. **Escapes.** Check stores, captures, returns and yields. Reports `E0305`, `E0306`, `E0310`, `E0311`.
 
 Place overlap follows the table in [memory.md](../spec/memory.md) section 3. When unsure, reject.
 

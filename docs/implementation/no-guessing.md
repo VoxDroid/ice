@@ -11,6 +11,7 @@ If you cannot point to it, you are guessing. Stop and use the table.
 | You need | Look here, in this order |
 |---|---|
 | What to do next | `python tools/next_task.py` |
+| How code is laid out | `docs/spec/style.md` |
 | Ice syntax | `docs/spec/grammar.lark`, then test your sample with `python tools/check_grammar.py` |
 | What Ice code means | `docs/spec/language.md`, with small questions in section 12 |
 | Whether a program is safe | `docs/spec/memory.md` |

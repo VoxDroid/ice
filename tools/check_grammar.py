@@ -18,9 +18,10 @@ TOKEN = re.compile(
     r'(?P<ws>[ \t\r]+)|(?P<nl>\n)|(?P<comment>//[^\n]*)|(?P<str>"(?:\\.|[^"\\\n])*")'
     r"|(?P<char>'(?:\\.[^']*|[^'\\\n])')|(?P<word>[A-Za-z0-9_]+)|(?P<op>.)"
 )
-# Words that cannot end a statement, so a newline after them is ignored.
-CONTINUES = {"and", "or", "not", "in", "let", "var", "fn", "use", "else", "otherwise", "freeze", "thaw", "view",
-             "mut", "take", "from", "ice", "pub", "match", "maybe", "each", "yield", "if", "while", "for", "impl"}
+# Every reserved word except these makes a newline after it meaningless.
+MAY_END = {"true", "false", "self", "return", "break", "continue"}
+GRAMMAR = (ROOT / "docs/spec/grammar.lark").read_text(encoding="utf-8")
+CONTINUES = set(re.findall(r'"([a-z]+)"', GRAMMAR)) - MAY_END
 
 
 def insert_separators(source: str) -> str:
@@ -29,7 +30,7 @@ def insert_separators(source: str) -> str:
     out, stack, previous = [], [], None
     for index, (kind, text) in enumerate(tokens):
         if kind == "nl":
-            following = next((t for k, t in tokens[index + 1:] if k not in ("ws", "nl", "comment")), None)
+            following = next((t for k, t in tokens[index + 1:] if k not in ("ws", "nl", "comment")), None)  # ".." is "." here
             ends = previous is not None and (
                 previous[0] in ("str", "char")
                 or (previous[0] == "word" and previous[1] not in CONTINUES)
@@ -68,12 +69,11 @@ def samples():
 
 
 def main() -> int:
-    grammar = (ROOT / "docs/spec/grammar.lark").read_text(encoding="utf-8")
     # Lark raises on reduce/reduce conflicts but only logs shift/reduce ones, so read the log.
     log = io.StringIO()
     logger.addHandler(logging.StreamHandler(log))
     logger.setLevel(logging.DEBUG)
-    parser = Lark(grammar, parser="lalr", lexer="basic", debug=True)
+    parser = Lark(GRAMMAR, parser="lalr", lexer="basic", debug=True)
     conflicts = [line for line in log.getvalue().splitlines() if "conflict" in line.lower()]
     if conflicts:
         print("\n".join(["the grammar has shift/reduce conflicts:", *conflicts]))
