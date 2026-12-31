@@ -42,7 +42,7 @@
 
 ### 4.9
 **Read** language.md section 4, std.md. **Files** `ice_types/src/derive.rs`.
-**Do** Six derives that build typed trees directly, not text. Bounds are added for each type parameter. `E0409` names the field that lacks the trait.
+**Do** Six derives that build typed trees directly, not text. Bounds are added for each type parameter. `E0409` names the field that lacks the trait. `assert(a == b)` now shows both sides of every type with `Show`.
 **Test** Each derive on a struct, an enum, a generic type, an empty type. `Order` compares the case first, then fields in order. **Traps** `Equal` and `Hash` must agree. `Hash` cannot be derived with a float field.
 
 ### 4.10

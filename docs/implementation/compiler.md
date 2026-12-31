@@ -119,7 +119,7 @@ Only passes that LLVM cannot do as well, because they need facts from Ice. Leave
 | Ice fact | LLVM |
 |---|---|
 | `mut` argument or `mut view` | `noalias`, `captures(none)` |
-| Read argument passed by address | `readonly`, `noalias`, `captures(none)`, unless the type contains `Lock` or `Atomic` |
+| Read argument passed by address | `readonly`, `noalias`, `captures(none)`, unless the type contains a cell (memory.md section 6), a raw pointer, a closure or `dyn` |
 | Known size and alignment | `dereferenceable(n)`, `align` |
 | Checked arithmetic | `llvm.sadd.with.overflow` and similar, only where step 2 did not remove the check |
 | `Bool` and enum tags | `!range` |

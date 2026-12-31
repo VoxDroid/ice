@@ -13,7 +13,7 @@
 ### 6.3
 **Read** compiler.md section 7, and the LangRef entry for every attribute used. **Files** `ice_llvm/src/facts.rs`, `tests/llvm/`, `docs/implementation/llvm-facts.md`.
 **Do** Emit the table. For each fact, write in `llvm-facts.md`: the exact LangRef sentence, the Ice rule that guarantees it, and the case where it must not be used.
-**Test** Two files for each fact: present, and absent. **Traps** The most dangerous item in the project. `Lock` and `Atomic` inside a type cancel most facts. If the reason needs more than three sentences, leave the fact out.
+**Test** Two files for each fact: present, and absent. **Traps** The most dangerous item in the project. A cell, raw pointer, closure or `dyn` inside a type cancels most facts. If the reason needs more than three sentences, leave the fact out.
 
 ### 6.4
 **Read** compiler.md section 6, step 1. **Files** `crates/ice_opt/src/{lib,moves}.rs`.

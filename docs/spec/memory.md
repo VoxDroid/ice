@@ -93,7 +93,7 @@ From its creation to its last use:
 - A handle can be read like a `T`: fields, elements, methods and arguments that only read. Its views have the handle as their source.
 - `thaw h` gives back a liquid `T`. If `h` is the only handle, nothing is copied. Otherwise it makes a deep copy, so `T` must implement `Clone`.
 
-**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer arena value or closure. `Lock[T]` and `Atomic[T]` can be frozen. They are the only frozen things that change.
+**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer arena value or closure. `Lock[T]`, `Atomic[T]`, `Once[T]` and `Channel[T]` can be frozen if `T` is `Sendable`. These four are called **cells**, and they are the only frozen things that change.
 
 **Bounds for generic code.** Bodies are checked once from their bounds, so these properties are bounds as well. The compiler works them out for every type, and nobody can implement them by hand outside `unsafe`.
 
@@ -105,7 +105,7 @@ From its creation to its last use:
 
 `fn freeze_any[T](take x: T) -> ice T` is an error until it says `[T: Freezable]`.
 
-**No cycles.** A frozen value can only contain handles that existed before it was frozen, and it never changes. So handles cannot form a circle, and counting frees everything. The exception is a `Lock` that is given a handle to its own structure: this leaks, but it is still memory safe. The compiler warns when a type allows it.
+**No cycles.** A frozen value can only contain handles that existed before it was frozen, and it never changes. So handles cannot form a circle, and counting frees everything. The exception is a cell that is given a handle to its own structure: this leaks, but it is still memory safe. The compiler warns when a type allows it.
 
 ## 7. M6: tasks
 
@@ -130,7 +130,7 @@ tasks group {
 `arena a { }` opens a memory area that is freed at once when the block ends. Collections take it as a last type argument: `List[Node, a].new()`.
 
 - The name `a` is part of the type, and it does not exist outside the block. So no value whose type mentions `a` can leave, and nothing outside can hold one.
-- A `take` closure's type does not show what it holds. So it cannot capture a value whose type mentions an arena, or a generic `A: Memory` (`E0311`).
+- A `take` closure's type does not show what it holds. So it cannot capture a value whose type mentions an arena, or a generic `A: Memory` (`E0311`). For the same reason such a value cannot become a `Box[dyn Trait]`. Passing it as a `dyn Trait` argument is fine, because that ends with the call.
 - A function that works with any memory area is generic over it: `fn build[A: Memory](mut out: List[Node, A])`.
 - Elements must be `NoDrop`. So ending an arena never runs per-object code.
 
@@ -142,7 +142,7 @@ tasks group {
 
 1. Never read memory that is freed, out of bounds, misaligned or not initialised.
 2. While a `mut` argument or `mut view` is live, reach its memory only through it.
-3. Never change frozen memory outside `Lock` and `Atomic`.
+3. Never change frozen memory outside cells.
 4. Never create a value its type does not allow, such as a `Bool` that is 2 or a `Str` that is not UTF-8.
 5. Never let a C function keep a pointer from a `mut` or read argument after the call. Give it a `Box` turned into a pointer, and turn it back exactly once.
 6. Never let two threads reach the same memory at once if one writes, unless both use atomics.
@@ -155,7 +155,7 @@ This is an argument, not a proof. Fuzzing tests it. A mechanised proof is welcom
 
 1. *No use after free.* Memory is freed when its owner is dropped or moved into something that drops it. Views are the only other way to reach it. M4 stops the owner from being dropped while a view is in use, and M3 stops a view from lasting where M4 cannot see it.
 2. *No bad aliasing.* Two names for one place come only from views and arguments. M2 covers arguments and M4 covers views.
-3. *No data races.* A task holds only copies, values it owns, and frozen handles (M6). Frozen memory changes only through `Lock` and `Atomic` (M5).
+3. *No data races.* A task holds only copies, values it owns, and frozen handles (M6). Frozen memory changes only through cells (M5), which allow one writer at a time and hold only `Sendable` values.
 4. *Local checking is enough.* A signature states everything a caller must know: the mode of each parameter and the `from` list. The callee is checked against the same signature.
 
 **Weakest points, to test hardest:** moves in loops, conditional drops, views chosen by branches, views returned by generic methods, closures that borrow, `par for` disjointness, evaluation order of receivers, and every program in section 12.

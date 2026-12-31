@@ -3,7 +3,7 @@
 ### 8.1
 **Read** language.md sections 7 and 12, std.md (`std.ops`). **Files** `ice_types/src/{alias,ops,dynamic}.rs`, `std/ops.icy`, `ice_core/src/lower/dynamic.rs`.
 **Do** Aliases with parameters. Arithmetic operators through traits. `dyn Trait` as a parameter and in `Box`: 16 bytes, data pointer and table pointer. The table holds drop, size, alignment, then methods in declared order. Add it to reference.md section 4.
-**Test** Alias circles, an operator on a type without the trait, each trait that cannot be `dyn` and why, drop through `Box[dyn T]`, `dyn` across packages. **Traps** An alias shows the real type in errors. `Sendable` and `Freezable` are unknown behind `dyn`, so they are false unless the trait requires them.
+**Test** An arena value turned into `Box[dyn T]` (`E0311`), alias circles, an operator on a type without the trait, each trait that cannot be `dyn` and why, drop through `Box[dyn T]`, `dyn` across packages. **Traps** An alias shows the real type in errors. `Sendable` and `Freezable` are unknown behind `dyn`, so they are false unless the trait requires them.
 
 ### 8.2
 **Read** language.md section 10 (contracts). **Files** `ice_types/src/contracts.rs`, `ice_core/src/lower/functions.rs`.

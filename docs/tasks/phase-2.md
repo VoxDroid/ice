@@ -67,7 +67,7 @@
 
 ### 2.14
 **Read** language.md section 11, reference.md section 8. **Files** `crates/ice_driver/src/test_runner.rs`, `ice_types`.
-**Do** Collect `test` blocks and run each in its own process, in parallel, with a 60-second limit. `assert(a == b)` shows both sides with `Show` when they have it.
+**Do** Collect `test` blocks and run each in its own process, in parallel, with a 60-second limit. `assert(a == b)` shows both sides for numbers, `Bool` and `Char`. Other types follow in 4.9, when `Show` exists.
 **Test** Pass, fail, panic, time limit, filter, no tests, two tests with one name. **Traps** Print results in source order. Exit code 1 if any fail.
 
 ### 2.15
