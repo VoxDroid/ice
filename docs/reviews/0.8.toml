@@ -1,70 +1,95 @@
 item = "0.8"
-commit = "b07dda8595e6f374f2eb9fe8fe14c22800a36212"
+commit = "501170289e25f5a5e4533f12497648c1620abdaa"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, fresh reviewer of 0.8"
+reviewer = "Sonnet 5.6, reviewer of 0.8 and 0.9"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = "Disabled check_codes: 3 unittest failures. Disabled the anchor check: 2 failures. Disabled FENCE: 1 failure. Restored with git checkout."
+broke_on_purpose = "Removed 'target not in known or' from check_document: unittest discover over tools/ ran 21 tests with 5 failures. Restored with git checkout."
 
 [[attacks]]
-tried = "Appended to README.md: a stray backtick, blank line, [gone](nope.md) (E999), blank line, another backtick; ran check_docs.py"
-result = "Passed: 'links and codes are right in 38 documents'. The broken link and unknown ID are hidden."
+tried = "Scratch clone: commit an accept verdict for 0.8 alone, then replace tools/test_tools.py, then tick 0.8 and run check_reviews.py"
+result = "Exit 0, '8/199 items done, 2 reviews valid': the change made after review was not seen"
 
 [[attacks]]
-tried = "Temp-folder runs of find_problems: escaped backticks, a line starting ```a```, reference link [x][r], single-quoted title, <no such.md>, html href"
-result = "All returned [] although each points at a missing file."
+tried = "Scratch clone: git mv tools/test_tools.py docs/reviews/test_tools.py, commit, add verdict and tick, run check_reviews.py"
+result = "Exit 0, 2 reviews valid: rename detection lists only the excluded new path"
 
 [[attacks]]
-tried = "Correct Markdown: indented ~~~ fence, unclosed fence, indented code block with f[a](b), a%20b.md, f(1).md, setext and indented headings, <a id>, ## _Emph_"
-result = "All wrongly rejected, for example 'docs/page.md:4: b does not exist' and 's.md has no heading for #title'."
+tried = "find_problems on escaped backticks around [x](missing.md) (E99), and on a multi-line or escaped-bracket link definition"
+result = "All returned [] although each points at a missing file"
 
 [[attacks]]
-tried = "Added a row | `E0999` | in a new section 99 of reference.md and used E0999 in a file under docs/"
-result = "Passed, although the card requires reference.md section 2 or memory.md section 11."
+tried = "find_problems on '## Title ##' with links #title and #title-"
+result = "#title rejected as missing, the non-existent #title- accepted"
 
 [[attacks]]
-tried = "Linked to bad_probe.md#x where the target is not valid UTF-8"
-result = "UnicodeDecodeError traceback instead of a message with file and line."
+tried = "Appended a link to a non-cp1252 file name to README.md and ran check_docs.py on Windows"
+result = "UnicodeEncodeError traceback instead of the message"
 
 [criteria]
-complete = "fail: broken relative links pass (reference style, quoted titles, stray backticks), see attacks 1 and 2"
-spec = "fail: card says every code is in section 2 or 11; PLACEHOLDERS exempts two, and rows in any section count"
-wall = "fail: hard-wall.md step 3 says do not build option A for now; blockers.md says A is in place; check_reviews.py also edited, not on the card"
-grounded = "pass: traced E0005 and W0004 to reference.md rows, E0314 to memory.md section 11, W0100 to the 9.7 card, the Files list to the 0.8 card"
-tests = "fail: mutations are caught, but no test covers reference links, stray backticks, headings styles, indented fences or the section limit"
-safety = "n/a: documentation checker only, no compiler, runtime or memory.md change"
-errors = "fail: a non UTF-8 link target crashes with UnicodeDecodeError, no place or reason"
-simple = "pass: one 98 line script with small functions, no unused options found on reading tools/check_docs.py"
-speed = "pass: check_docs.py on 38 documents is instant; no speed claim made; anchors are re-read per link"
-docs = "pass: grep of md files shows nothing about check_docs that is false; CHANGELOG lists user features only"
-honest = "fail: known gaps in link detection are not written down, and the card's rule was narrowed by the builder's own exemption"
+complete = "fail: broken relative links pass through escaped backticks and two kinds of link definition"
+spec = "fail: card rules for definitions, anchors and = or - underlines are not met, see findings"
+wall = "pass: git show --stat of fc981d3 and 75e9d39 lists card files, gates.lock and a blocker entry since removed"
+grounded = "pass: traced evidence.md, decisions.md, reference.md section 2, memory.md section 11 and as-built.md to the 0.8 card"
+tests = "fail: mutation is caught, but no case covers escaped backticks, closing #, multi-line definitions or inline-code setext"
+safety = "n/a: document and gate scripts only, no compiler or runtime code"
+errors = "fail: check_docs.py ends in a UnicodeEncodeError traceback for a non-cp1252 link on Windows"
+simple = "pass: read tools/check_docs.py; one short script of small functions with no unused option"
+speed = "pass: check_all ran it on 39 documents without delay and no speed claim is made"
+docs = "fail: acceptance.md says check_reviews.py allows only verdicts, CHECKLIST and blockers to change before the tick; it does not"
+honest = "pass: read the test diff and lock reasons, saw no removed rule; docs/blockers.md lists no known gap"
 
 [[findings]]
-level = "blocker"
-text = "INLINE_CODE spans blank lines and ignores escapes, so 'a ` b\\n\\n[x](missing.md) (E99)\\n\\nc ` d' passes. A line starting ```a``` also opens a false FENCE that hides what follows."
-open = true
-
-[[findings]]
-level = "blocker"
-text = "Option A of the 0.8 question was built while waiting for the owner (PLACEHOLDERS), against hard-wall.md steps 3 and the item text."
+level = "major"
+text = "check_reviews.py changed_after_review stops at the first commit that adds an accept verdict. Commit that verdict alone, change any code, then tick: exit 0."
 open = true
 
 [[findings]]
 level = "major"
-text = "Broken links pass: [x][r] with [r]: missing.md, [x](missing.md 'T'), [x](missing.md (T)), [x](<no such.md>), <a href=missing.md>."
+text = "check_reviews.py uses git diff --name-only with rename detection: 'git mv <any file> docs/reviews/' after review is filtered out, so code or tests can be removed: exit 0."
 open = true
 
 [[findings]]
 level = "major"
-text = "Correct Markdown rejected: f[a](b) in indented ~~~, unclosed or indented code blocks; a%20b.md; f(1).md; ?plain=1; setext, indented, quoted headings; <a id>; #emph for ## _Emph_; links inside HTML comments."
+text = "Escaped backticks are taken as inline code: 'a \\`[x](missing.md) (E99)\\` b' passes, while Markdown renders the link."
+open = true
+
+[[findings]]
+level = "major"
+text = "'## Title ##' gets the anchor 'title-': the right link #title is rejected and the broken #title- passes."
+open = true
+
+[[findings]]
+level = "major"
+text = "Link definitions pass when the label spans lines ('[a\\nb]: missing.md') or has an escaped bracket ('[a\\]b]: missing.md')."
 open = true
 
 [[findings]]
 level = "minor"
-text = "CODE_ROW accepts a code row in any section of reference.md or memory.md, not only sections 2 and 11."
+text = "A = or - line under text is not flagged when the text is only inline code ('`x`\\n---') or the line ends in a tab ('Title\\n---\\t')."
 open = true
 
 [[findings]]
 level = "minor"
-text = "Non UTF-8 link target gives a traceback; [x](Spec/Memory.md) passes on Windows; [x](spec#nothing) on a folder passes; a heading inside an HTML comment counts as an anchor."
+text = "main() prints with the console encoding: a problem that names a non-cp1252 link gives a UnicodeEncodeError traceback on Windows."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Wrong anchors: '## A &#169; B' accepts #a-169-b; a heading with a combining accent (NFD) rejects its own anchor."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Not checked: srcset=\"missing.svg\"; links after a fence line indented 4 spaces or inside an HTML comment are hidden; link text may span two lines."
+open = true
+
+[[findings]]
+level = "minor"
+text = "'[x](a%20b.md)' is rejected although 'a b.md' exists, and spaces are not allowed, so such a file cannot be linked."
+open = true
+
+[[findings]]
+level = "minor"
+text = "check_order lets a parent be ticked while its sub-item is open: [x] 3.8, [ ] 3.8.1 gives no problem until the gate."
 open = true
