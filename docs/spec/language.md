@@ -8,7 +8,7 @@ A **package** is a folder with an `ice.toml` and a `src/` folder. Each `.icy` fi
 
 - `use a.b.C` brings a name in. `use a.b.{C, D}` brings in several. There are no wildcard imports. The last part may be a module: after `use std.json`, write `json.parse(text)`. A path in code must start with a name that is in scope.
 - `use` looks first in the package itself, then for a package with the name of the first part: `std`, or one from `ice.toml`. `pub use` also makes the name available to others under this module.
-- Everything is private to its module unless marked `pub`. A field without `pub` can be read, written and named in `Point(x: ...)` or a pattern only inside its module.
+- Everything is private to its module unless marked `pub`. `pub` before `impl`, `test` or an `extern` block is `E0112`. A field without `pub` can be read, written and named in `Point(x: ...)` or a pattern only inside its module.
 - Modules must not import each other in a circle. The compiler reports the whole circle.
 - These can be used without `use`: the types `Bool`, `Char`, `Unit`, `Never`, `Str`, `Array`, all number types, and what stands under "Always available" and "`std.compare`" in [std.md](std.md). `List` and the other collections need `use std.collections...`. A definition or `use` of the same name hides them.
 
@@ -180,6 +180,18 @@ for i in 0..10 { step(i) }
 
 ```ice-bad
 fn wrong(a: Int, b: Int, c: Int) -> Bool { a < b < c }
+```
+
+Every operator once:
+
+```ice-part
+let numbers = -a + b - c * d / e % f
+let wrapping = a +% b -% c *% d
+let saturating = a +| b -| c *| d
+let bits = ~a & b | c ^ d << 2 >> 1
+let logic = not a == b and c != d or e < f or g <= h or i > j or k >= l
+x += 1; x -= 1; x *= 2; x /= 2; x %= 3
+x &= 1; x |= 2; x ^= 3; x <<= 1; x >>= 1
 ```
 
 Both sides have the same type, and a wrong type is `E0205`:

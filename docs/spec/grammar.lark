@@ -78,7 +78,7 @@ stmt: "let" pattern (":" type)? "=" let_init
 let_init: expr ("otherwise" block)? | ("take" | "mut") range_expr "otherwise" block          // block must leave the scope
         | "view" expr
         | "mut" "view" expr
-ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
+ASSIGN_OP.3: "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
 
 pattern: single_pattern ("|" single_pattern)*
 single_pattern: "_" | literal | "-" INT
@@ -101,7 +101,7 @@ CMP_OP: "==" | "!=" | "<=" | ">=" | "<" | ">"
 ?bxor_expr: band_expr | bxor_expr "^" band_expr
 ?band_expr: shift_expr | band_expr "&" shift_expr
 ?shift_expr: add_expr | shift_expr SHIFT_OP add_expr
-SHIFT_OP: "<<" | ">>"
+SHIFT_OP.2: "<<" | ">>"                                   // before CMP_OP, or it is read as two of them
 ?add_expr: mul_expr | add_expr ADD_OP mul_expr | add_expr "+" mul_expr | add_expr "-" mul_expr
 ADD_OP: "+%" | "-%" | "+|" | "-|"                          // wrapping, saturating
 ?mul_expr: unary | mul_expr MUL_OP unary

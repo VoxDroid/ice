@@ -28,7 +28,7 @@
 ### 1.6
 **Read** check_grammar.py. **Files** `tools/compare_parsers.py`, `crates/ice_cli` (a hidden `ice dump-tree` command), `tools/check_all.py`.
 **Do** Generate 10,000 programs from the Lark grammar with a fixed seed, and 10,000 more with one token removed, doubled or swapped. Both parsers must agree on accept or reject. Print the smallest disagreement.
-**Test** The tool finds a disagreement when one is planted. **Traps** The grammar cannot express some rules. A program whose only errors are `E0001` to `E0009`, `E0104` to `E0106`, or `E0110` to `E0112` counts as accepted here. Send many programs to one process, because starting `ice` 20,000 times is slow.
+**Test** The tool finds a disagreement when one is planted. **Traps** The grammar cannot express some rules. A program whose only errors are `E0001` to `E0009`, `E0105`, `E0106`, or `E0110` to `E0112` counts as accepted here. Send many programs to one process, because starting `ice` 20,000 times is slow.
 
 ### 1.7
 **Read** language.md section 2.2. **Files** `crates/ice_syntax/src/{interpolate,expressions}.rs`.

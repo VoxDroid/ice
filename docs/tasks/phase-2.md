@@ -12,7 +12,7 @@
 
 ### 2.3
 **Read** language.md section 5. **Files** `crates/ice_types/src/{signatures,bodies}.rs`.
-**Do** Check signatures first, for all modules, then bodies in parallel. Positional arguments come before named ones (`E0112`). Defaults are literals only until 2.15 adds constants. `E0208` says which argument is wrong and why.
+**Do** Check signatures first, for all modules, then bodies in parallel. Positional arguments come before named ones, `self` stands first, attributes are known and in the right place, and `pub` stands where it may (all `E0112`). Defaults are literals only until 2.15 adds constants. `E0208` says which argument is wrong and why.
 **Test** Missing, extra, unknown, double and reordered named arguments, hiding a name, recursion, calling something that is not a function. **Traps** A body must never affect another body's result. Test that the order of functions does not matter.
 
 ### 2.4

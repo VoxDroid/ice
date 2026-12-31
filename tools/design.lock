@@ -10,18 +10,18 @@
   "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
   "docs/implementation/reference.md": "69f5e675ba3da98697893a1dc090409332ef63a24ffe9e24d6885ab6d6b787e6",
   "docs/MASTER.md": "bbe713401728bf73ccfd23fba10a01c6c90d692604720a096f7325d30df8de89",
-  "docs/spec/grammar.lark": "713ca37e104781c7edb3db4fb9c4cd552c9ac0ec73ab8e2a982aa1f543d04fd4",
-  "docs/spec/language.md": "b796421a51b62aeadf4f940c20595554508d58b8a0dd24efe6726d265a987606",
+  "docs/spec/grammar.lark": "33b2c9a090341b3438a937eb092801896151e8e540433d8bdb3b0c56c5101890",
+  "docs/spec/language.md": "b17429feb5e48c6a3c7462b9e3114cfe8efa77d7d8c84574a410323cafe65d69",
   "docs/spec/memory.md": "c285904fbaa0c79c08785dc40d83189414072547beafe365b99df32695f00185",
   "docs/spec/std.md": "c9b00974e5191e648f0e57104704c9c28cd6ef5f7d1fdae16131425070c20764",
   "docs/spec/style.md": "8e2bda29469eab513d156c94f23f840f1d5d0b2b95d1c9c1dae5b5b710e71a60",
   "docs/tasks/phase-0.md": "bddcdd91b6bbc3f66a0f854cfff7e01c2662be18dd47b989075ea90a3baa8564",
-  "docs/tasks/phase-1.md": "dd7509997c37bfb1707fc1239639cf5f1251fe32744719a365a4fbab44864df6",
+  "docs/tasks/phase-1.md": "363a93644be589c2c5eb3750bd06fb7ec6f5774ef513a45d372840fe4f5a9dd8",
   "docs/tasks/phase-10.md": "c64e8bda5bf0275d25bb4e05cf2a607ee70b0a88731575d580abc702ee52ca6c",
   "docs/tasks/phase-11.md": "53b1df721ab83ab03f3e2e6892f91f87f646d59468cb707ab26a0849ef9f8bf8",
   "docs/tasks/phase-12.md": "7b92779305021567f4c832457fcc55420df33efbdd802daaf033e306a64ddcef",
   "docs/tasks/phase-13.md": "bdd21e928e9a98c2ece3457805a6f4ac607a28800d778e0eeb19a80bbe8e61dd",
-  "docs/tasks/phase-2.md": "71238001688bcf36b8a58a705cdf9f2f653cc90c813563b810b28f065029956d",
+  "docs/tasks/phase-2.md": "fd9d2512a1fc866a370c9976f569f9796a111c62e6ccdf1cc0b1c092fb1962be",
   "docs/tasks/phase-3.md": "4100ce61ed741cd00c84dfa909f1f57b2fdc83318707f2c49e07b86758530703",
   "docs/tasks/phase-4.md": "d3eaa1166c1457da3277622434e3d61a857dd75313f7e8047495610252c17c60",
   "docs/tasks/phase-5.md": "bfa2bd405bb46cf54ce8e3a659fb3eb533e7904e31dc6d694dc4b4665a18230a",
@@ -41,6 +41,7 @@
   "first signed design",
   "clarified messages, numbers and the docs check",
   "design audit: 141 findings fixed",
-  "design audit: 141 findings fixed"
+  "design audit: 141 findings fixed",
+  "bit shifts in the grammar, operator sample"
  ]
 }
