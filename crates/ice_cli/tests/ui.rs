@@ -61,14 +61,12 @@ fn files_below(folder: &Path) -> Vec<PathBuf> {
 /// Makes the output the same on every system and in every folder.
 fn normalise(output: &[u8], folder: &Path) -> String {
     let mut text = String::from_utf8_lossy(output).replace("\r\n", "\n");
-    let mut names = vec![folder.to_path_buf()];
-    // macOS and Windows may report the same folder under a longer name.
-    names.extend(fs::canonicalize(folder));
-    for name in names.iter().rev() {
-        let name = name.to_string_lossy();
-        for form in [name.to_string(), name.replace('\\', "/")] {
-            text = text.replace(&form, "$DIR");
-        }
+    // The same folder may have a longer name on macOS and Windows. Windows writes `\\?\` before it.
+    let long = fs::canonicalize(folder).expect("the folder exists").to_string_lossy().to_string();
+    let short = folder.to_string_lossy().to_string();
+    let plain = long.strip_prefix(r"\\?\").unwrap_or(&long).to_string();
+    for name in [&long, &plain, &short] {
+        text = text.replace(name, "$DIR").replace(&name.replace('\\', "/"), "$DIR");
     }
     text
 }
@@ -92,6 +90,9 @@ fn run_folder(folder: &Path, update: bool, run: Run) -> (usize, Vec<String>) {
     let (mut count, mut problems) = (0, Vec::new());
     for file in files_below(folder) {
         let name = file.strip_prefix(folder).expect("the file is in the folder").display();
+        if file.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
+            continue; // such as .DS_Store, which macOS makes by itself
+        }
         let is = |wanted: &str| file.extension().is_some_and(|extension| extension == wanted);
         if is("stderr") {
             if !file.with_extension("icy").exists() && !file.with_extension("args").exists() {
@@ -99,13 +100,18 @@ fn run_folder(folder: &Path, update: bool, run: Run) -> (usize, Vec<String>) {
             }
         } else if is("icy") || is("args") {
             count += 1;
+            if is("args") && file.with_extension("icy").exists() {
+                problems.push(format!("{name}: an .icy file has the same name"));
+                continue;
+            }
             let expected_file = file.with_extension("stderr");
             let actual = run_case(&file, run);
             if update {
                 fs::write(&expected_file, actual).expect("the expected file can be written");
                 continue;
             }
-            match fs::read_to_string(&expected_file).map(|text| text.replace("\r\n", "\n")) {
+            let expected = fs::read(&expected_file).map(|bytes| normalise(&bytes, folder));
+            match expected {
                 Ok(expected) if expected == actual => {}
                 Ok(expected) => problems.push(format!(
                     "{name}: different\n--- expected\n{expected}--- actual\n{actual}"
@@ -154,6 +160,7 @@ fn matching_output_passes() {
     let files = [
         ("a.args", "one\ntwo words\n"),
         ("a.stderr", "one two words\nin $DIR\n"),
+        (".DS_Store", ""),
         ("deep/b.icy", "fn main() { }\n"),
         ("deep/b.stderr", "check b.icy\r\nin $DIR\r\n"),
     ];
@@ -169,9 +176,12 @@ fn every_mistake_is_reported() {
         ("leftover.stderr", ""),
         ("missing.args", "x\n"),
         ("notes.txt", ""),
+        ("twice.args", ""),
+        ("twice.icy", ""),
+        ("twice.stderr", "check twice.icy\nin $DIR\n"),
     ];
     let (_folder, count, problems) = try_folder(&files, false);
-    assert_eq!(count, 2);
+    assert_eq!(count, 4);
     assert_eq!(
         problems,
         [
@@ -179,6 +189,7 @@ fn every_mistake_is_reported() {
             "leftover.stderr: no test belongs to this file",
             "missing.args: its .stderr file is missing\nx\nin $DIR\n",
             "notes.txt: unknown kind of file",
+            "twice.args: an .icy file has the same name",
         ]
     );
 }
@@ -199,4 +210,26 @@ fn updating_is_refused_in_ci() {
     assert_eq!(update_wanted(None, set("1")), Ok(true));
     assert_eq!(update_wanted(None, set("0")), Ok(false));
     assert!(update_wanted(set("true"), set("1")).is_err());
+}
+
+#[test]
+fn the_real_settings_are_used() {
+    // This program again, as CI would run it by mistake.
+    let mut command = Command::new(env::current_exe().expect("this program has a path"));
+    command.args(["--exact", "snapshots_match"]).env("CI", "true").env("ICE_UPDATE", "1");
+    let output = command.output().expect("this program starts");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("must not be set in CI"));
+}
+
+#[test]
+fn every_name_of_the_folder_is_replaced() {
+    let folder = TempFolder::new();
+    let long = fs::canonicalize(&folder.0).expect("the folder exists").display().to_string();
+    let short = folder.0.display().to_string();
+    for name in [&long, &short, long.trim_start_matches(r"\\?\")] {
+        for form in [name.to_string(), name.replace('\\', "/")] {
+            assert_eq!(normalise(form.as_bytes(), &folder.0), "$DIR");
+        }
+    }
 }
