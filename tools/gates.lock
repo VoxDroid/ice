@@ -3,11 +3,11 @@
   "tools/check_all.py": "ac6cbd903f65829d6a4f1d54f75bc39bf0f530332af131aa2f84667745b87998",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_deps.py": "a149d7219a2fb93c3ef4029bd1260d12712a28cc403e25100d44c9d0515e58c8",
-  "tools/check_docs.py": "cbe940d6005bdb950ce969165d66992962459bbb26800cc26c43b13465ef3a63",
+  "tools/check_docs.py": "9f863370a241a47e8cd1f878df40b9c372b37f5d834de52ed9f0ea551a41c742",
   "tools/check_grammar.py": "d65a25992a6edc2e8542933f98325aebf1bc4462fec1c1eeb42b7c3d4fe37201",
-  "tools/check_reviews.py": "e1b5c8befe2f2ab0f9e820a6dec3e63cbc53acc118ec53c0b57d086665474e5d",
+  "tools/check_reviews.py": "5c201f064acbe4a9c708ed89407d7783ad432a5b42431e8e7dd5b494211f01c4",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
-  "tools/next_task.py": "d00cd058b6ea358c994138bfa97e5255d3e269dc252ca398b6090f61f1b247f5",
+  "tools/next_task.py": "01b620410c236e92ca71a57ffe1869165c99ee27e1a5fb32cf04ceccfeca1bda",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
   "AGENTS.md": "3fe7312c0cc67a86fe470d4c2d1759687de01bf486eb0f2f573b07a35c317a74",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
@@ -227,6 +227,7 @@
   "design audit: reviews now cover later changes, gates stop everything, docs use plain Markdown, venv setup",
   "added early safety fuzzing: 3.16.1 and 5.12.1",
   "0.8: close two ways around the rule that code may not change after its review",
-  "0.8: a box that was opened again needs a new review"
+  "0.8: a box that was opened again needs a new review",
+  "0.8: a reopened item keeps its gate open and needs a new verdict"
  ]
 }

@@ -36,7 +36,8 @@ def choose(items: list[tuple[bool, str, str]], wanted: str | None, blocked: str)
     """The wanted item, or the first open one that is not blocked. Otherwise a sentence for the agent."""
     if wanted:
         return next((item for item in items if item[1] == wanted), f"no item {wanted}")
-    explained = set(re.findall(r"^#+ (\d+(?:\.\d+)+)\b", blocked, re.M))
+    headings = re.findall(r"^#+ (\d+(?:\.\d+)+)\b(.*)$", blocked, re.M)
+    explained = {number for number, title in headings if "reopened" not in title.lower()}
     skipped = []
     for item in items:
         done, number, body = item

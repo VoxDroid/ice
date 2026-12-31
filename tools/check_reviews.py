@@ -93,25 +93,53 @@ def check_phase_findings(gate: str, reviews: dict[str, dict]) -> list[str]:
             for finding in review.get("findings", []) if finding.get("open", True)]
 
 
-def changed_after_review(commit: str, number: str) -> list[str]:
-    """Files that changed between the reviewed commit and the tick that counts now.
+def git(*arguments: str) -> list[str]:
+    command = ["git", *arguments]
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
+    return result.stdout.split("\n")[:-1]
 
-    That is the last commit in which the box went from open to ticked. If there is none, it is the working tree.
-    So a box that was opened again needs a new review.
-    """
-    def git(*arguments: str) -> list[str]:
-        result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
-        return result.stdout.split("\n")[:-1]
-    end, ticked = [], False
-    for later in git("rev-list", "--reverse", f"{commit}..HEAD", "--", "CHECKLIST.md"):
-        before, ticked = ticked, (True, number) in {
-            (done, n) for done, n, _ in read_items("\n".join(git("show", f"{later}:CHECKLIST.md")))}
-        end = (end if before else [later]) if ticked else []
+
+def read_history() -> list[tuple[str, set[str]]]:
+    """For each commit that changed the checklist, oldest first: the items that were ticked. The last entry, with
+    an empty commit, is the working tree."""
+    commits = git("rev-list", "--reverse", "HEAD", "--", "CHECKLIST.md")
+    texts = [(commit, "\n".join(git("show", f"{commit}:CHECKLIST.md"))) for commit in commits]
+    texts.append(("", (ROOT / "CHECKLIST.md").read_text(encoding="utf-8")))
+    return [(commit, {number for done, number, _ in read_items(text) if done}) for commit, text in texts]
+
+
+def last_change(history: list[tuple[str, set[str]]], number: str, ticked: bool) -> int | None:
+    """The place in the history where the box was last ticked, or last opened again."""
+    states = [False, *(number in done for _, done in history)]
+    changes = [place for place in range(len(history)) if states[place] != ticked and states[place + 1] == ticked]
+    return changes[-1] if changes else None
+
+
+def check_reopened(items: list[tuple[bool, str, str]], history: list[tuple[str, set[str]]]) -> list[str]:
+    """A gate may stay ticked over an open item only if the item was opened again after the gate was closed."""
+    problems = []
+    for position, (done, gate, body) in enumerate(items):
+        if not done or not body.startswith("**Gate:**"):
+            continue
+        for is_done, number, _ in items[:position]:
+            opened = last_change(history, number, ticked=False)
+            if not is_done and opened is not None and opened <= last_change(history, gate, ticked=True):
+                problems.append(f"{gate} is ticked but {number} was opened again and is not accepted")
+    return problems
+
+
+def changed_after_review(commit: str, number: str, history: list[tuple[str, set[str]]]) -> list[str]:
+    """What changed between the reviewed commit and the tick that counts now, which is the last one."""
+    tick = history[last_change(history, number, ticked=True)][0]
     # Without --no-renames, a file moved to docs/reviews/ would hide that it is gone from its old place.
-    names = git("diff", "--name-only", "--no-renames", commit, *end)
-    names += [] if end else git("ls-files", "--others", "--exclude-standard")
-    return [name for name in names if name not in ("CHECKLIST.md", "docs/blockers.md")
-            and not name.startswith("docs/reviews/")]
+    names = git("diff", "--name-only", "--no-renames", commit, *([tick] if tick else []))
+    names += [] if tick else git("ls-files", "--others", "--exclude-standard")
+    changed = [f"{name} changed after the review" for name in names
+               if name not in ("CHECKLIST.md", "docs/blockers.md") and not name.startswith("docs/reviews/")]
+    opened = last_change(history, number, ticked=False)
+    if opened is not None and not git("diff", "--name-only", history[opened][0], "--", f"docs/reviews/{number}.toml"):
+        changed.append("it was opened again, so it needs a new review")
+    return changed
 
 
 def commit_is_known(commit: str) -> bool:
@@ -152,6 +180,8 @@ def main(arguments: list[str]) -> int:
                 problems.append(f"{name} changed, but tools/gates.lock was not updated")
     blockers = ROOT / "docs/blockers.md"
     problems += check_order(items, blockers.read_text(encoding="utf-8") if blockers.exists() else "")
+    history = read_history()
+    problems += check_reopened(items, history)
     reviews = {}
     for done, number, body in items:
         if not done or number in FOUNDING:
@@ -169,8 +199,7 @@ def main(arguments: list[str]) -> int:
         if not commit_is_known(review.get("commit", "")):
             found.append("`commit` is not a full hash in this branch's history")
         elif number not in BEFORE_THE_CHANGE_RULE:
-            changed = changed_after_review(review["commit"], number)
-            found += [f"{name} changed after the review" for name in changed]
+            found += changed_after_review(review["commit"], number, history)
         if body.startswith("**Gate:**"):
             problems += check_phase_findings(number, reviews)
         problems += [f"{number}: {text}" for text in found]

@@ -93,8 +93,8 @@ fn run_case(case: &Path, run: Run) -> String {
         fs::copy(case, folder.0.join(&name)).expect("the test can be copied");
         vec!["check".to_string(), name]
     } else {
-        let text = fs::read_to_string(case).expect("arguments are UTF-8");
-        text.lines().map(str::to_string).collect()
+        let bytes = fs::read(case).expect("the test can be read");
+        String::from_utf8_lossy(&bytes).lines().map(str::to_string).collect()
     };
     normalise(&run(&args, &folder.0), &folder.0)
 }

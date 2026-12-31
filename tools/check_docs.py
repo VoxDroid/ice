@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FENCE = re.compile(r" {0,3}(`{3,})[\w-]*")
+FENCE = re.compile(r" *(`{3,})[\w-]*")
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 LINK = re.compile(r"\]\(([^()\[\]<>\"'\\\s]+)\)|\b(?:href|src)=\"([^()\[\]<>\"'\\\s]+)\"")
 # Forms that are not used here, and what to write instead.
@@ -19,7 +19,7 @@ REJECTED = [
     (re.compile(r"<!--"), "HTML comments are not used"),
     (re.compile(r"\bsrcset\b", re.I), "use src instead of srcset"),
     (re.compile(r"~~~"), "write code fences with backticks"),
-    (re.compile(r"```"), "a code fence stands alone on its line, indented by at most 3 spaces, with at most one word after it"),
+    (re.compile(r"```"), "a code fence stands alone on its line, with at most one word after it"),
     (re.compile(r"`"), "this backtick has no partner on its line"),
     (re.compile(r"\]\(|\b(?:href|src)\s*=", re.I), 'write links as [text](target) or href="target", without spaces or quotes'),
     (re.compile(r"\]:"), "write links as [text](target), not as definitions"),

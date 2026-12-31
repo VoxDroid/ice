@@ -72,37 +72,66 @@ class ReviewTests(unittest.TestCase):
                  "2.1": {"findings": [{"text": "c"}]}, "1.2": {}}
         self.assertEqual(reviews.check_phase_findings("1.9", found), ["1.9: 1.1 still has an open finding: a"])
 
+    CODE = "the reviewed code, long enough to be seen as renamed"
+
+    @staticmethod
+    def checklist(ticked=(), numbers=("1.1", "1.2", "1.9")):
+        lines = [f"- [{'x' if n in ticked else ' '}] {n} {'**Gate:** ' if n == '1.9' else ''}A" for n in numbers]
+        return {"CHECKLIST.md": "\n".join(lines) + "\n"}
+
+    def after(self, *steps, check):
+        """Commit code, then the steps. Each step is a dict of files, None for a deleted one. The last step is not
+        committed. `check` gets the first commit."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            def git(*arguments):
+                command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments]
+                return subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+            def write(files):
+                for name, text in files.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(text) if text is not None else (root / name).unlink()
+            git("init", "-q")
+            for step in [{"code.py": self.CODE, **self.checklist()}, *steps[:-1]]:
+                write(step)
+                git("add", "-A")
+                git("commit", "-qm", "step", "--allow-empty")
+            write(steps[-1])
+            with unittest.mock.patch.object(reviews, "ROOT", root):
+                return check(git("rev-list", "--reverse", "HEAD").split()[0])
+
     def test_changes_after_the_review_are_found(self):
         def changed(*steps):
-            """Commit files, review, then apply the steps. Each step is a dict of files, None for a deleted one."""
-            with tempfile.TemporaryDirectory() as folder:
-                root = pathlib.Path(folder)
-                def git(*arguments):
-                    command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments]
-                    return subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout.strip()
-                def commit(files):
-                    for name, text in files.items():
-                        (root / name).parent.mkdir(parents=True, exist_ok=True)
-                        (root / name).write_text(text) if text is not None else (root / name).unlink()
-                    git("add", "-A")
-                    git("commit", "-qm", "step")
-                git("init", "-q")
-                commit({"code.py": "the reviewed code, long enough to be seen as renamed", "CHECKLIST.md": "- [ ] 1.1 A\n"})
-                reviewed = git("rev-parse", "HEAD")
-                for step in steps:
-                    commit(step)
-                with unittest.mock.patch.object(reviews, "ROOT", root):
-                    return reviews.changed_after_review(reviewed, "1.1")
-        verdict, tick = {"docs/reviews/1.1.toml": 'verdict = "accept"\n'}, {"CHECKLIST.md": "- [x] 1.1 A\n"}
-        code = "the reviewed code, long enough to be seen as renamed"
-        self.assertEqual(changed({**verdict, **tick}), [])
-        self.assertEqual(changed({**verdict, **tick}, {"code.py": "next item"}), [])
-        self.assertEqual(changed(verdict, {"code.py": "other"}, tick), ["code.py"])
-        opened = {"CHECKLIST.md": "- [ ] 1.1 A\n"}
-        self.assertEqual(changed({**verdict, **tick}, opened, {"code.py": "other"}, tick), ["code.py"])
-        self.assertEqual(changed({**verdict, **tick}, opened, {"code.py": "other"}), ["code.py"])
-        self.assertEqual(changed(verdict, {"code.py": "other"}), ["code.py"])
-        self.assertEqual(changed({"code.py": None, "docs/reviews/code.py": code}, {**verdict, **tick}), ["code.py"])
+            return self.after(*steps, check=lambda commit: reviews.changed_after_review(
+                commit, "1.1", reviews.read_history()))
+        verdict, tick = {"docs/reviews/1.1.toml": 'verdict = "accept"\n'}, self.checklist(["1.1"])
+        opened, other, second = self.checklist(), {"code.py": "other"}, {"docs/reviews/1.1.toml": "another\n"}
+        found, unreviewed = ["code.py changed after the review"], ["it was opened again, so it needs a new review"]
+        for expected, steps in [
+            ([], [{**verdict, **tick}]), ([], [{**verdict, **tick}, {}]), ([], [{**verdict, **tick}, other]),
+            (found, [verdict, other, tick]), (found, [verdict, {**other, **tick}]),
+            (["new.py changed after the review"], [{**verdict, **tick, "new.py": ""}]),
+            (found, [{"code.py": None, "docs/reviews/code.py": self.CODE}, {**verdict, **tick}]),
+            (found + unreviewed, [{**verdict, **tick}, opened, other, tick]),
+            (unreviewed, [{**verdict, **tick}, opened, tick, {}]), ([], [{**verdict, **tick}, opened, {**second, **tick}]),
+        ]:
+            with self.subTest(steps=steps):
+                self.assertEqual(changed(*steps), expected)
+
+    def test_a_reopened_item_keeps_its_gate_open(self):
+        def problems(*steps):
+            def check(_):
+                items = reviews.read_items((reviews.ROOT / "CHECKLIST.md").read_text())
+                return reviews.check_reopened(items, reviews.read_history())
+            return len(self.after(*steps, check=check))
+        both, one, all_three = self.checklist(["1.1", "1.2"]), self.checklist(["1.1"]), self.checklist(["1.1", "1.2", "1.9"])
+        gate_over_open = self.checklist(["1.1", "1.9"])
+        self.assertEqual(problems(both, one, gate_over_open), 1)
+        self.assertEqual(problems(both, one, gate_over_open, {}), 1)
+        self.assertEqual(problems(both, gate_over_open), 1)
+        self.assertEqual(problems(both, all_three, gate_over_open), 0)
+        self.assertEqual(problems(both, all_three, gate_over_open, {}), 0)
+        self.assertEqual(problems(both, all_three), 0)
 
     def test_a_made_up_commit_is_rejected(self):
         for commit in ("", "HEAD", "0" * 40):
@@ -131,6 +160,7 @@ class NextTaskTests(unittest.TestCase):
         self.assertEqual(number("2.1"), "2.1")
         self.assertEqual(number(blocked="## 1.2 x\n## 1.2.2 y\n"), "1.3")
         self.assertIn("1.3", next_task.choose(items, None, "## 1.2 x\n## 1.2.2 y\n## 1.3 z\n"))
+        self.assertEqual(number(blocked="## 1.2.2 Reopened after the audit\n"), "1.2.2")
         self.assertEqual(next_task.choose(items, "9.9", ""), "no item 9.9")
         self.assertIn("finished", next_task.choose(items[:1], None, ""))
 
@@ -266,7 +296,7 @@ class DocumentTests(unittest.TestCase):
             "[a](spec/memory.md) [b](spec/memory.md#same-1) [c](empty) [d](#here) [e](../docs)\n# Here\n",
             "[a](spec/memory.md#memory-mut--more) [b](spec/memory.md#same-1-1)",
             "[w](https://example.com/wiki/E12#D99) [m](mailto:a@b.c)", '<img src="empty/file.txt" width="9">',
-            "`f[a](b)`, ``x ` [a](b)`` and `E99`", "```ice\nf[a](b) // E99 ~~~ `\n```\n", "1. a\n\n   ````\n```\n[a](b)\n   ````\n",
+            "`f[a](b)`, ``x ` [a](b)`` and `E99`", "```ice\nf[a](b) // E99 ~~~ `\n```\n", "1. a\n\n   ````\n```\n[a](b)\n   ````\n", "- a\n    - b\n\n        ```\n        [a](b)\n        ```\n",
             "- [ ] open\n- [x] done\n\n---\n\n| a |\n|---|\n", "A fact (E1), a choice D1, codes E0001, `E0301` and W0100.",
             "[a](spec/memory.md)\r\n(E1)\r\n", "0xE0999, AE0999 and E09990 are no codes",
         ]:
@@ -293,7 +323,7 @@ class DocumentTests(unittest.TestCase):
             ("[a\nb]: missing.md", "1: a [ has its ]"), ("b]: missing.md", "1: write links as [text](target), not"),
             ("[a\nb](spec/memory.md)", "1: a [ has its ]"), ("## Title ##", "1: a heading starts"), ("## A &#169;", "1: a heading"),
             ("## caf\u00e9", "1: a heading starts"), ("`x`\n---", "2: put an empty line"), ("Title\n---\t", "2: put an empty line"),
-            ("<!-- a -->", "1: HTML comments"), ('<img srcset="a.svg">', "1: use src instead"), ("    ```", f"1: {fence}"),
+            ("<!-- a -->", "1: HTML comments"), ('<img srcset="a.svg">', "1: use src instead"),
             ("##x", "1: a heading starts"), ("  ## x", "1: a heading starts"),
             ("[a](spec#same)", "1: docs/spec has no heading for #same"), ("[a](spec/memory.md#hidden)", "1: docs/spec/memory.md has no"),
             ("# Here\n[a](#there)", "2: docs/page.md has no heading for #there"),
