@@ -295,7 +295,7 @@ fn a_closed_output_is_an_error() {
 
 #[test]
 fn hidden_characters_never_reach_the_terminal() {
-    let hidden = "\u{202A}\u{202E}\u{2066}\u{2069}\u{200B}\u{200F}\u{2028}\u{FEFF}\u{7F}\u{9B}";
+    let hidden = "\u{202A}\u{202E}\u{2066}\u{2069}\u{200B}\u{200F}\u{2028}\u{FEFF}\u{7F}\u{1BCA0}";
     let example = Example::new(&[&format!("a{hidden}b")]);
     let mut diagnostic = error(Some(example.label(0, 1, "b", hidden)));
     diagnostic.message = hidden.to_string();

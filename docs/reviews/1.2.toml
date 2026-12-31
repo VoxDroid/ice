@@ -35,4 +35,4 @@ honest = '''pass: b49f6ab changes render.rs, its tests and the two verdict files
 [[findings]]
 level = "minor"
 text = '''is_hidden() in render.rs misses the zero-width format characters U+110BD, U+110CD, U+13430-1343F and U+1BCA0-1BCA3, so they reach messages and code lines raw. Reproduce: render a message "a\u{1BCA0}b" with Format::Plain. Exotic input.'''
-open = true
+open = false  # fixed right after the item was accepted
