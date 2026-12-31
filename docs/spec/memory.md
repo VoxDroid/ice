@@ -45,7 +45,7 @@ Receivers count as arguments. So does everything a plain closure uses: a place i
 
 Views come from arguments, `let v = view place`, `let m = mut view place`, `for`, `match`, and calls that return `view T from ...`, `maybe view T from ...` or `each view T from ...`.
 
-A view must not be stored in a struct field, enum, tuple, collection, `take` closure, `ice` value or task. It can be returned only if every place it may point to is a parameter named after `from`. **`view T` is therefore not a type.** It appears only in `let` and return position, and this is why Ice has no lifetime parameters.
+A view must not be stored in a struct field, enum, tuple, collection, `take` closure, `ice` value or task. It can be returned only if every place it may point to is a parameter named after `from`. A `take` parameter can never be named there, because it is dropped when the function ends. **`view T` is therefore not a type.** It appears only in `let` and return position, and this is why Ice has no lifetime parameters.
 
 **A plain closure follows the same rule.** It may be written only as an argument for a parameter that is not `take`. It cannot be put in a `let`, returned, stored or passed as `take`. A function that receives one may only call it or pass it on in the same way. So a `take f: fn()` parameter always holds a `take` closure or a named function.
 
@@ -59,7 +59,7 @@ A view must not be stored in a struct field, enum, tuple, collection, `take` clo
 
 A `take` closure given straight to a `take f: once fn(..)` parameter may also change and move out what it holds, because calling `f` uses it up. `spawn` takes such a parameter. A breach of this table is `E0314`.
 
-**Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call result. On a place or a view they create views of the parts, and the source is that place. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. A plain `let` without `otherwise` always moves.
+**Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call result. On a place or a view they create views of the parts, and the source is that place. While an `if` guard of a `match` arm runs, the names in its pattern are only views. Values move out after the guard has said yes. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. A plain `let` without `otherwise` always moves.
 
 Store positions instead: `Span(start, end)`, an index, or a `Key[T]`.
 
@@ -71,6 +71,7 @@ Each view has a set of **sources**, worked out inside one function:
 - A call returning `view T from a, b` has the sources of the arguments passed for `a` and `b`.
 - A call to an each function borrows **all** of its arguments, in their modes, until the loop ends, because the function is paused and still using them. This also holds for `each T` without a `from` list.
 - Inside a function that returns `each mut view`, `yield p` counts as a change to `p`, because the loop body may change it.
+- When a loop body leaves early, the each function runs its `defer` blocks and drops while the item may still be in use, for example in `return x`. So inside an each function, every yielded view counts as in use during all of its `defer` blocks and drops.
 - Creating a `mut view p`, or passing `mut p`, counts as a change to the sources of `p`.
 - A view chosen by `if` or `match` has the sources of every branch.
 
@@ -93,17 +94,20 @@ From its creation to its last use:
 - A handle can be read like a `T`: fields, elements, methods and arguments that only read. Its views have the handle as their source.
 - `thaw h` gives back a liquid `T`. If `h` is the only handle, nothing is copied. Otherwise it makes a deep copy, so `T` must implement `Clone`.
 
-**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer arena value or closure. `Lock[T]`, `Atomic[T]`, `Once[T]` and `Channel[T]` can be frozen if `T` is `Sendable`. These four are called **cells**, and they are the only frozen things that change.
+**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer arena value or closure. `Lock[T]`, `Atomic[T]` and `Channel[T]` can be frozen if `T` is `Sendable`. `Once[T]` can be frozen if `T` is `Sendable` and `Freezable`, because many tasks read it at the same time. These four are called **cells**, and they are the only frozen things that change. A cell in a `static` needs the same.
 
 **Bounds for generic code.** Bodies are checked once from their bounds, so these properties are bounds as well. The compiler works them out for every type, and nobody can implement them by hand outside `unsafe`.
 
 | Bound | Holds for | Needed by |
 |---|---|---|
-| `Freezable` | The types described above | `freeze`, and everything read from outside inside `par for` |
-| `Sendable` | Everything except raw pointers, arena values, task groups and types that contain them | Captures of a task closure |
+| `Freezable` | The types described above | `freeze`, everything read from outside inside `par for`, and the items of a `par for` without `mut` |
+| `Sendable` | Everything except raw pointers, arena values, task groups, `fn` values and types that contain them | Captures of a task closure, `Channel`, `Lock`, and the items of a `par for` with `mut` |
+| `NoArena` | Types that do not mention an arena | Everything a `take` closure holds, and everything put into a `Box[dyn Trait]` |
 | `NoDrop` | Types whose drop does nothing, and collections in the same arena | Elements of an arena collection |
 
-`fn freeze_any[T](take x: T) -> ice T` is an error until it says `[T: Freezable]`.
+`fn freeze_any[T](take x: T) -> ice T` is an error until it says `[T: Freezable]`. In the same way, a generic function that puts a `T` into a `take` closure or a `Box[dyn Trait]` must say `[T: NoArena]`.
+
+**Hidden contents.** An `fn` value and a `dyn Trait` do not show what is inside. So an `fn` value is never `Sendable` or `Freezable`. `dyn Trait` has a property only if the trait demands it, as in `trait Job: Sendable + NoArena`, and then every type that implements the trait must have it. Send a `Box[dyn Job]` where another language would send a function.
 
 **No cycles.** A frozen value can only contain handles that existed before it was frozen, and it never changes. So handles cannot form a circle, and counting frees everything. The exception is a cell that is given a handle to its own structure: this leaks, but it is still memory safe. The compiler warns when a type allows it.
 
@@ -201,6 +205,30 @@ collide(mut a, mut b)
 
 par for mut x in mut twice(mut xs) { x += 1 }   // rejected: twice is an each function
 write_into(mut xs[0], wipe(mut xs))     // accepted, and panics safely on xs[0]
+```
+
+```ice
+fn hide[T: Run](take x: T) -> fn() { take || x.run() }        // E0311: T may be an arena value
+
+fn items(mut xs: List[Int]) -> each view Int from xs {
+    defer { xs.clear() }                // E0303: the item may still be in use
+    yield xs[0]
+}
+
+fn own(take xs: List[Int]) -> each view Int from xs { yield xs[0] }   // E0306: xs is a take parameter
+
+fn guard(take e: Shape) {
+    match take e {
+        Named(s) if consume(take s) => done()                 // E0307: s is only a view in the guard
+        _ => show(e)
+    }
+}
+
+fn many(mut xs: List[Files]) {
+    par for f in xs { f.exists("a") }   // E0310: Files is not Freezable
+}
+
+fn both(take files: Files) -> ice Once[Files] { freeze Once[Files].new() }   // E0309
 ```
 
 ```ice

@@ -10,7 +10,7 @@ This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.m
 ### 3.2
 **Read** language.md section 6, memory.md section 4 (patterns). **Files** `ice_types/src/patterns.rs`, `ice_core/src/lower/patterns.rs`.
 **Do** Enums and all pattern forms. A usefulness check for `E0211`, which names a missing case, and `E0212`. Lower to `switch`.
-**Test** Nested enums, tuples, literals, `|` with the same names on both sides, guards (a guard never counts as covering), numbers need `_`, single-case enums. **Traps** The algorithm is Maranget's "Warnings for pattern matching". Read a description before coding it. Limit the work for huge matches.
+**Test** Nested enums, tuples, literals, `|` with the same names on both sides, guards (a guard never counts as covering, and its names are views until it succeeds), numbers need `_`, single-case enums. **Traps** The algorithm is Maranget's "Warnings for pattern matching". Read a description before coding it. Limit the work for huge matches.
 
 ### 3.3
 **Read** reference.md section 5. **Files** `ice_rt/src/memory.rs`.

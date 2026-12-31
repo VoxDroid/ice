@@ -13,7 +13,7 @@
 ### 5.3
 **Read** memory.md section 6 (Bounds) and 7. **Files** `ice_own/src/escape.rs`, `ice_types/src/bounds.rs`.
 **Do** The `Sendable` bound and `E0310`, which names the captured value and the part of its type that is not allowed.
-**Test** Capture of a view, raw pointer, arena list, group, each allowed kind, and generic code with and without the bound. **Traps** Look inside types: a struct with a pointer field is not `Sendable`.
+**Test** Capture of a view, raw pointer, arena list, group, stored `fn` value, `Box[dyn T]` with and without a demanding trait, each allowed kind, and generic code with and without the bound. **Traps** Look inside types: a struct with a pointer field is not `Sendable`.
 
 ### 5.4
 **Read** memory.md sections 6 and 7, std.md (`std.sync`). **Files** `ice_rt/src/lock.rs`, `std/sync/*.icy`.
@@ -22,12 +22,12 @@
 
 ### 5.5
 **Read** memory.md section 7. **Files** `ice_types/src/par.rs`, `ice_own`, `ice_rt/src/tasks.rs`.
-**Do** `par for` on the five allowed kinds, split into about 4 chunks per core. Outside reads must be `Freezable`.
+**Do** `par for` on the five allowed kinds, split into about 4 chunks per core. Outside reads must be `Freezable`. Items must be `Sendable` with `mut` and `Freezable` without.
 **Test** Sizes 0, 1, fewer than cores, 1 million. Attacks from memory.md section 12. `fail` in the body. **Traps** Results must be the same with any thread count. Adding to an outside variable is an error, and the help text shows how to do it with chunks.
 
 ### 5.6
 **Read** memory.md section 8. **Files** `ice_types/src/arena.rs`, `ice_own`, `ice_rt/src/arena.rs`, `std/collections/`.
-**Do** `arena`, the `Memory` and `NoDrop` bounds, the last type argument of collections, `E0311`.
+**Do** `arena`, the `Memory`, `NoDrop` and `NoArena` bounds, the last type argument of collections, `E0311`.
 **Test** Every way out: return, `break` value, assignment to an outside variable, capture, task, field, generic function. Memory use stays flat over 1,000 rounds. **Traps** The arena's name is a type that exists only inside the block. Two arenas called `a` are two types.
 
 ### 5.7
