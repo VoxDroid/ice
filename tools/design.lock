@@ -36,6 +36,7 @@
   "closed two holes: arena values behind dyn, and cells other than Lock and Atomic",
   "fixed seven gaps found by a plan review: build order, constants, drop flags, panics, symbols, message format",
   "listed the benchmark runner and lint crates",
-  "closed six memory holes found by a second hostile review"
+  "closed six memory holes found by a second hostile review",
+  "first signed design"
  ]
 }
