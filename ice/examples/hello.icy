@@ -1,5 +1,0 @@
-use std.system.System
-
-fn main(mut sys: System) ! Error {
-    sys.out.line("Hello from Ice")?
-}

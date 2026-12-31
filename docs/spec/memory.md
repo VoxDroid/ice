@@ -246,7 +246,7 @@ fn part(take p: Node) {
     b.n = 2                                                   // E0301: b is empty
 }
 fn tuple(mut xs: List[Str], take s: Str) {
-    (xs, xs[0]) = (List[Str].new(), take s)                   // E0302: the two places overlap
+    (xs, xs[0]) = (List[Str].new(), s)                        // E0302: the two places overlap
 }
 fn stale(mut p: Pair) {
     let a = mut view p
