@@ -1,95 +1,56 @@
 item = "0.8"
-commit = "501170289e25f5a5e4533f12497648c1620abdaa"
+commit = "abe69adb8e361b425059026862c23cf7fd4542f0"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 0.8 and 0.9"
+reviewer = "Sonnet 5.6, fresh reviewer after rejection"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = "Removed 'target not in known or' from check_document: unittest discover over tools/ ran 21 tests with 5 failures. Restored with git checkout."
+broke_on_purpose = "Removed 'target not in known or' from check_document: DocumentTests failed with 5 failures of 22 tests. Restored with git checkout."
 
 [[attacks]]
-tried = "Scratch clone: commit an accept verdict for 0.8 alone, then replace tools/test_tools.py, then tick 0.8 and run check_reviews.py"
-result = "Exit 0, '8/199 items done, 2 reviews valid': the change made after review was not seen"
+tried = "Scratch clone: accept verdict and tick 0.8, open the box again, commit a change to tools/test_tools.py, tick again, run check_reviews.py"
+result = "Exit 0, '8/199 items done, 2 reviews valid': the code changed before the second tick was never reviewed"
 
 [[attacks]]
-tried = "Scratch clone: git mv tools/test_tools.py docs/reviews/test_tools.py, commit, add verdict and tick, run check_reviews.py"
-result = "Exit 0, 2 reviews valid: rename detection lists only the excluded new path"
+tried = "Scratch clone: verdict-only commit then code then tick; git mv of a script into docs/reviews/; code hidden in the tick commit; [X] tick"
+result = "All four were rejected with 'changed after the review' or a gates.lock mismatch"
 
 [[attacks]]
-tried = "find_problems on escaped backticks around [x](missing.md) (E99), and on a multi-line or escaped-bracket link definition"
-result = "All returned [] although each points at a missing file"
+tried = "check_docs on the line: `c` a \\`[x](missing.md) (E99)\\` b (a code span, then escaped backticks)"
+result = "No problem reported, though markdown-it renders a real link to missing.md"
 
 [[attacks]]
-tried = "find_problems on '## Title ##' with links #title and #title-"
-result = "#title rejected as missing, the non-existent #title- accepted"
-
-[[attacks]]
-tried = "Appended a link to a non-cp1252 file name to README.md and ran check_docs.py on Windows"
-result = "UnicodeEncodeError traceback instead of the message"
+tried = "Quoted-heading anchors, _E99_, link with trailing slash, c++ fence, setext with tab, multi-line definitions, srcset, comment, odd file name"
+result = "Old cases are reported, no traceback; _E99_ and a file link with a trailing slash pass; a '> ## A' heading is not counted"
 
 [criteria]
-complete = "fail: broken relative links pass through escaped backticks and two kinds of link definition"
-spec = "fail: card rules for definitions, anchors and = or - underlines are not met, see findings"
-wall = "pass: git show --stat of fc981d3 and 75e9d39 lists card files, gates.lock and a blocker entry since removed"
-grounded = "pass: traced evidence.md, decisions.md, reference.md section 2, memory.md section 11 and as-built.md to the 0.8 card"
-tests = "fail: mutation is caught, but no case covers escaped backticks, closing #, multi-line definitions or inline-code setext"
+complete = "pass: each card rule has a check and a sample in DocumentTests; remaining gaps are minor findings"
+spec = "pass: compared card 0.8 with check_docs.py rule by rule; only exotic or stricter differences seen"
+wall = "pass: git show --stat abe69ad touches card files, ui.rs for 0.9 and gates.lock; check_reviews.py edits fix review findings"
+grounded = "pass: traced evidence.md, decisions.md, reference.md section 2, memory.md section 11, as-built.md to the card"
+tests = "fail: removing the target check is caught, but no test opens a box again and ticks it with the old verdict"
 safety = "n/a: document and gate scripts only, no compiler or runtime code"
-errors = "fail: check_docs.py ends in a UnicodeEncodeError traceback for a non-cp1252 link on Windows"
-simple = "pass: read tools/check_docs.py; one short script of small functions with no unused option"
-speed = "pass: check_all ran it on 39 documents without delay and no speed claim is made"
-docs = "fail: acceptance.md says check_reviews.py allows only verdicts, CHECKLIST and blockers to change before the tick; it does not"
-honest = "pass: read the test diff and lock reasons, saw no removed rule; docs/blockers.md lists no known gap"
+errors = "pass: odd file name printed as \\u2603 with line number and exit 1, no traceback"
+simple = "pass: read check_docs.py and check_reviews.py; small functions, no unused option seen"
+speed = "pass: check_all ran the document check on 40 files without delay and no speed claim is made"
+docs = "fail: acceptance.md says only reviews, CHECKLIST and blockers may change before the commit that ticks; not true for a second tick"
+honest = "pass: check_all passed and the diff of abe69ad only makes checks stricter, with a lock reason"
 
 [[findings]]
 level = "major"
-text = "check_reviews.py changed_after_review stops at the first commit that adds an accept verdict. Commit that verdict alone, change any code, then tick: exit 0."
-open = true
-
-[[findings]]
-level = "major"
-text = "check_reviews.py uses git diff --name-only with rename detection: 'git mv <any file> docs/reviews/' after review is filtered out, so code or tests can be removed: exit 0."
-open = true
-
-[[findings]]
-level = "major"
-text = "Escaped backticks are taken as inline code: 'a \\`[x](missing.md) (E99)\\` b' passes, while Markdown renders the link."
-open = true
-
-[[findings]]
-level = "major"
-text = "'## Title ##' gets the anchor 'title-': the right link #title is rejected and the broken #title- passes."
-open = true
-
-[[findings]]
-level = "major"
-text = "Link definitions pass when the label spans lines ('[a\\nb]: missing.md') or has an escaped bracket ('[a\\]b]: missing.md')."
+text = "check_reviews.py changed_after_review stops at the FIRST commit that ticks the box. Tick, open again (as after a phase audit), change code, tick again with the old verdict: exit 0, so a reopened item is re-accepted without review."
 open = true
 
 [[findings]]
 level = "minor"
-text = "A = or - line under text is not flagged when the text is only inline code ('`x`\\n---') or the line ends in a tab ('Title\\n---\\t')."
+text = "Old escape finding only partly closed: after a code span on the same line, '`c` a \\`[x](missing.md)\\` b' passes although the link renders."
 open = true
 
 [[findings]]
 level = "minor"
-text = "main() prints with the console encoding: a problem that names a non-cp1252 link gives a UnicodeEncodeError traceback on Windows."
+text = "Not seen: an ID in _emphasis_ (_E99_), a trailing slash on a file link, and headings inside '>' or lists when anchors are numbered."
 open = true
 
 [[findings]]
 level = "minor"
-text = "Wrong anchors: '## A &#169; B' accepts #a-169-b; a heading with a combining accent (NFD) rejects its own anchor."
-open = true
-
-[[findings]]
-level = "minor"
-text = "Not checked: srcset=\"missing.svg\"; links after a fence line indented 4 spaces or inside an HTML comment are hidden; link text may span two lines."
-open = true
-
-[[findings]]
-level = "minor"
-text = "'[x](a%20b.md)' is rejected although 'a b.md' exists, and spaces are not allowed, so such a file cannot be linked."
-open = true
-
-[[findings]]
-level = "minor"
-text = "check_order lets a parent be ticked while its sub-item is open: [x] 3.8, [ ] 3.8.1 gives no problem until the gate."
+text = "A link written with %20 to an existing file with a space is still reported as 'does not exist'."
 open = true
