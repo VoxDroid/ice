@@ -1,46 +1,52 @@
 item = "1.5"
-commit = "551672b83ff79099ad89be931efdbbc1ff749f9a"
+commit = "0413c8376fe65d7d09e9a48488c83dc80c633b7f"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, second reviewer of 1.3 to 1.5"
-verdict = "reject"
+reviewer = "Sonnet 5.6, third reviewer of 1.4 and 1.5"
+verdict = "accept"
 gates_passed = true
-broke_on_purpose = '''expressions.rs: gave an else-if node the place of the next token; chains_and_brackets_in_code_have_a_limit failed. Then made the end of a range parse with binary(1) instead of binary(0), so `a..b or c` is rejected: NOT caught (38 passed). Both undone.'''
+broke_on_purpose = '''statements.rs, expressions.rs: every expect()? made optional, deeper() removed from lambda body, condition and subject, else-if and binary node spans moved, marked lambda checks and `mut |` in for removed, `,` removed from jump ends: all caught. NOT caught (findings): otherwise required only after `take`; once/extern removed from the barg match; is_place not recursing into nested tuples; `..` before a comma in barg; Var/While/Defer spans. All undone.'''
 
 [[attacks]]
-tried = '''Depth at both sides of 256 for parentheses, lists, calls, indexes, prefixes, closures, if, match, arms, blocks, chains and else-if; 3,000 random trees near the limit compared with a depth worked out from reference.md; the old crash inputs'''
-result = '''Every boundary and every random tree agreed (0 mismatches in seeds 1 to 5). 100,000 nested conditions give E0110. No crash.'''
+tried = '''Forms not in the tests: `a[once fn(), extern "c" fn() -> A]`, `((a, b), c) = d`, `a[i.., j]`, `|x|-x`, `||-1`, `if |x| x {}`, `while let a = b {}`, `return take a`, `match a { _ => a = b }`, `do {} .a`'''
+result = '''Every one is accepted or rejected as grammar.lark does; `a..b = c` gives E0105'''
 
 [[attacks]]
-tried = '''Worst legal programs (255 brackets, each after one operator of every level) in debug and release builds with small stacks'''
-result = '''parse needs about 2.4 MiB in debug and 1.1 MiB in release. dump() of the same tree needs more than 8 MiB in debug, which matters only for tests.'''
+tried = '''80,000 damaged samples from statement snippets, examples and doc blocks against grammar.lark'''
+result = '''No accept or reject difference apart from E0105'''
 
 [[attacks]]
-tried = '''About 110 hand-written statement and expression forms and 60,000 damaged samples against lark with insert_separators'''
-result = '''No difference beyond the E0105 cases, which the grammar cannot express.'''
-
-[[attacks]]
-tried = '''5 MB of statements, ifs, arms, calls with modes and long lists in release'''
-result = '''All under 0.8 s.'''
+tried = '''200,000 levels of closures, `take` calls, else-if chains, do blocks and open-ended slices'''
+result = '''One E0110 each, under 0.2 s, no crash'''
 
 [criteria]
-complete = '''pass: every statement and expression alternative is parsed, no skipped nodes remain, E0104 and E0105 are reported'''
-spec = '''pass: the operator table matches the levels of grammar.lark, and samples and random trees showed no difference in what is accepted'''
-wall = '''pass: the changes are in the parser files of ice_syntax; no new syntax or error code, and the old argument limit is gone'''
-grounded = '''pass: traced the operator table, ASSIGN_OP list and the barg forms to grammar.lark, and the E0104 and E0105 texts to reference.md section 2'''
-tests = '''fail: the card asks a full-parentheses comparison for every pair of neighbouring levels; range_expr and or_expr are never compared, and a wrong range end passes all tests'''
-safety = '''n/a: syntax only and no unsafe Rust'''
-errors = '''pass: deep, damaged and huge inputs gave a coded error with a place and never crashed the parser'''
-simple = '''pass: one operator table with precedence climbing and one Bracket node, as compiler.md section 3 asks'''
-speed = '''pass: 5 MB inputs of code parse in under 0.8 s in release'''
-docs = '''pass: no user-visible command yet; as-built.md notes the 8 MiB stack'''
-honest = '''pass: the fix commit touches only crates/ice_syntax and weakens no test; python tools/check_all.py at 551672b: all gates passed, 38 ice_syntax tests, 100% lines, regions, functions and branches'''
+complete = '''pass: each statement and expression alternative of grammar.lark is parsed, one operator table, one Bracket node, E0104 and E0105 reported'''
+spec = '''pass: LEVELS matches the grammar levels and operator spellings; fuzz against grammar.lark shows no difference beyond E0105'''
+wall = '''pass: parser files of ice_syntax only; no new syntax or error code'''
+grounded = '''pass: traced the operator table, the ASSIGNMENTS list, the barg forms and jump values to grammar.lark, E0104 and E0105 texts to reference.md section 2'''
+tests = '''pass: tighter_operators_come_first compares all operator levels, range, lambda, `not` and unary with full parentheses; the named cases of the card are in CODE'''
+safety = '''n/a: syntax only, no unsafe Rust'''
+errors = '''pass: deep, damaged and huge inputs gave a coded error with a place and never crashed'''
+simple = '''pass: precedence climbing over one table, one loop for all binary operators'''
+speed = '''pass: 400,000 statements and 300,000 match arms parse in under 0.4 s in release'''
+docs = '''pass: no user-visible command yet; as-built.md notes the stack needed'''
+honest = '''pass: no test or gate weakened; python tools/check_all.py at 0413c83: All gates passed, 38 ice_syntax tests, lines 2039/2039, regions 3270/3270, functions 319/319, branches 378/378'''
 
 [[findings]]
-level = "major"
-text = '''Card 1.5 asks for a full-parentheses comparison of every pair of neighbouring precedence levels. range_expr and or_expr are missing: tighter_operators_come_first starts at `or`, and line 418 of parser/tests.rs only compares `..=` with `+`. Repro: in range_from change `self.binary(0)` to `self.binary(1)`; `a..b or c` is then rejected and all 38 tests pass. Add `a or b..c or d` and the like.'''
+level = "minor"
+text = '''Test gap: changing `mode != Mode::Read` to `mode == Mode::Take` in let_stmt passes all tests, so `let a = mut b` without `otherwise` would be accepted unnoticed.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = '''dump() needs more than 8 MiB of stack in a debug build for a legal tree at the depth limit (255 brackets, each after one operator of every level), while parse needs about 2.4 MiB. A tool or test that dumps such a file on an 8 MiB thread overflows.'''
+text = '''Test gaps: no test has `a[once fn()]` or `a[extern "c" fn()]`, a nested tuple place `((a, b), c) = d`, or `a[i.., j]`; breaking each passes all tests.'''
+open = true
+
+[[findings]]
+level = "minor"
+text = '''Test gap: spans of Var, While and Defer statement nodes are not checked; moving their start passes all tests.'''
+open = true
+
+[[findings]]
+level = "minor"
+text = '''`t.0.1` gives E0101 expected a name, found a number, because `0.1` is lexed as a number. It agrees with check_grammar.py (basic lexer); a question for the owner.'''
 open = true

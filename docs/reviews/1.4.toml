@@ -1,56 +1,41 @@
 item = "1.4"
-commit = "551672b83ff79099ad89be931efdbbc1ff749f9a"
+commit = "0413c8376fe65d7d09e9a48488c83dc80c633b7f"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, second reviewer of 1.3 to 1.5"
-verdict = "reject"
+reviewer = "Sonnet 5.6, third reviewer of 1.4 and 1.5"
+verdict = "accept"
 gates_passed = true
-broke_on_purpose = '''items.rs: made Field nodes start at the name (nodes_know_their_place failed); patterns.rs: allowed a trailing comma in tuple patterns (bad_patterns_are_reported failed). Two further breaks, `self.expect(Equal)?` in impl_item and `self.expect(Colon)?` in generic replaced by eat, were NOT caught (38 passed). All undone.'''
+broke_on_purpose = '''Every expect()? statement in items.rs, types.rs, patterns.rs and parser.rs within() turned into eat(), one at a time: all caught, including the two that survived last time (impl `=`, const parameter `:`). Parameter limit raised to 256, `ice` not deeper, use-list `;`, attribute `;`, E0102 bracket choice, bracket pop: all caught. Trait method node started after its attributes: NOT caught (finding). All undone.'''
 
 [[attacks]]
-tried = '''Every expect call in items, types, patterns, statements, expressions and parser turned into an optional token, one at a time, with the crate tests run for each'''
-result = '''Two survive, both in items.rs: the colon of `const N: Int` in generic and the equals sign of `type X = T` in impl_item. All others are caught.'''
+tried = '''Deep inputs of 200,000 levels in attribute arguments, patterns, match arm patterns, generic bounds and ice result types, release build, 8 MiB thread'''
+result = '''One E0110 (or E0101 for `@a(@`) each, in under 0.2 s, no crash'''
 
 [[attacks]]
-tried = '''Depth at both sides of 256 for sequences, ice, type arguments, tuples, fn types, result arrows, dyn, patterns, paths, bounds, use paths and pattern choices; the limits 255 and 65,535 at both sides'''
-result = '''Each stops exactly at the limit with E0110 or E0111, 100,000 levels give one error, no crash on an 8 MiB stack.'''
+tried = '''80,000 damaged samples built from examples, doc blocks and the test tables, compared with grammar.lark through check_grammar.insert_separators'''
+result = '''No disagreement except E0105, which the grammar cannot express'''
 
 [[attacks]]
-tried = '''About 80 hand-written item and type forms and 60,000 damaged samples against lark with insert_separators'''
-result = '''One difference: `use a.{b,;}` is accepted by grammar.lark and rejected with E0101 by the parser.'''
+tried = '''Forms not in the tests: `impl A { pub type B = C }`, `trait A { extern "c" fn f() {} }`, `@a\n@b\nuse c`, `let a: (A, B,) = 1`, `fn f(a: fn(mut self)) {}`'''
+result = '''Parser and grammar.lark agree on accept or reject for all'''
 
 [[attacks]]
-tried = '''Reserved words used as names: const self, const type, a named case field, use a.view, let type = 1, let from = 1, const fn'''
-result = '''E0103 in the first four. let type and let from give E0101 expected a pattern; const fn gives E0101 expected a name.'''
+tried = '''200,000 attributes on their own lines before one item'''
+result = '''Parsed without error in 0.08 s'''
 
 [criteria]
-complete = '''pass: every item, type and pattern alternative of grammar.lark is parsed into the flat tree with a span for each node, and E0102, E0103, E0110 and E0111 are given'''
-spec = '''pass: items.rs, types.rs and patterns.rs read rule by rule against grammar.lark; the one rejected valid form (use list ending in a comma and a semicolon) is exotic and filed as minor'''
-wall = '''pass: card files plus dump.rs for the snapshots; no new syntax or code; counting a result arrow as a level is filed as minor'''
-grounded = '''pass: traced MAX_PARTS 255, MAX_CASES 65,535 and MAX_DEPTH 256 to reference.md section 1, the E0103 text to section 2, and the missing trailing comma in tuple patterns to grammar.lark'''
-tests = '''fail: the card asks one error for each place where a token is required; two places have none, so removing the required `=` in an impl type or `:` in a const parameter passes every test'''
-safety = '''n/a: syntax only, no unsafe Rust, and no later stage exists yet'''
-errors = '''pass: all bad and very deep inputs tried gave one coded error with a place and no crash'''
-simple = '''pass: flat arena, one enum each for items, types and patterns, shared list helpers'''
-speed = '''pass: 5 MB inputs of items, use lines, attributes and wide lists parse in under 0.8 s in release'''
-docs = '''pass: no user-visible command yet, so no changelog or error page is due'''
-honest = '''pass: the fix commit touches only crates/ice_syntax and weakens no test; python tools/check_all.py at 551672b: all gates passed, 38 ice_syntax tests, 100% lines, regions, functions and branches'''
-
-[[findings]]
-level = "major"
-text = '''Card 1.4 asks for one error for each place where a token is required. None exists for two. Repro: in items.rs replace `self.expect(Equal)?;` in impl_item (near line 363) by `self.eat(Equal);`, or `self.expect(Colon)?;` in generic (near line 198) by `self.eat(Colon);`: all 38 tests pass, and `impl A { type X B }` would be accepted. Add cases for `impl A { type X B }` and `fn f[const N Int]() {}` with their messages.'''
-open = true
+complete = '''pass: items.rs, types.rs and patterns.rs read against grammar.lark: every item, type and pattern alternative builds a node with a span; E0102, E0103, E0110, E0111 given; no skipped nodes left'''
+spec = '''pass: read rule by rule against grammar.lark, and 80,000 damaged samples gave no accept or reject difference for items, types or patterns'''
+wall = '''pass: card files plus dump.rs for snapshots; the depth level of `->` is now written in docs/as-built.md; no new syntax or code'''
+grounded = '''pass: traced MAX_PARTS 255, MAX_CASES 65,535, MAX_DEPTH 256 (reference.md section 1), E0103 and E0111 texts (section 2), no trailing comma in tuple patterns (grammar.lark)'''
+tests = '''pass: ITEMS and the pattern tables cover each alternative; every required-token expect in the item, type and pattern code is caught when made optional'''
+safety = '''n/a: syntax only, no unsafe Rust, no later stage exists yet'''
+errors = '''pass: all damaged, deep and large inputs gave a coded message with a place and never crashed'''
+simple = '''pass: one flat node array, one enum each for items, types and patterns, shared list helpers'''
+speed = '''pass: 400,000 statements and 300,000 match arms parse in under 0.4 s in release'''
+docs = '''pass: no user-visible command yet; as-built.md records the arrow level and the stack needs'''
+honest = '''pass: the fix commit only adds tests and code in ice_syntax; python tools/check_all.py at 0413c83: All gates passed, 38 ice_syntax tests, lines 2039/2039, regions 3270/3270, functions 319/319, branches 378/378'''
 
 [[findings]]
 level = "minor"
-text = '''`use a.{b,;}` gives E0101 expected a name, found `;`, although grammar.lark allows `","? ";"?` before the brace. use_path in items.rs looks for another name when `;` follows the comma.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''A reserved word where a binding name is written does not give E0103: `fn f() { let type = 1 }` and `let from = 1` give E0101 expected a pattern; `const fn: Int = 1` gives E0101.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''The parser counts the result of a function type (`fn() -> fn() -> A`) as a level of depth. reference.md section 1 does not list the arrow. It guards the stack, so write it in as-built.md or ask the owner.'''
+text = '''Test gap: in trait_item (items.rs) a method node that starts after its attributes passes all tests; PLACES has no trait method with an attribute.'''
 open = true
