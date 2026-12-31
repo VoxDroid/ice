@@ -1,6 +1,6 @@
 {
  "files": {
-  "AGENTS.md": "3fe7312c0cc67a86fe470d4c2d1759687de01bf486eb0f2f573b07a35c317a74",
+  "AGENTS.md": "f5d7553e97c11d01976c44a8347f5139f08042e2bceff94009f590a6cb712797",
   "docs/capabilities.md": "8844df1fb777f78838a58b32dff9d7dbfcb9ffb0aae7dee6f3936c01b82e18c3",
   "docs/decisions.md": "3855b5b0e66b2c35f727f30102ec231d84791a32705d133b77ee844cb26c4fb2",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
@@ -8,7 +8,7 @@
   "docs/implementation/hard-wall.md": "273865a0d9416a69241512a97609d45162ddf7f0f3cb0f5b846e5b85c55082f8",
   "docs/implementation/no-guessing.md": "2ce0a3e9348d0aed3be9eef70b4691f0cb62919f375e677728840409adbf31bc",
   "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
-  "docs/implementation/reference.md": "69f5e675ba3da98697893a1dc090409332ef63a24ffe9e24d6885ab6d6b787e6",
+  "docs/implementation/reference.md": "69d94fa8eac0509019f044adb0a77cb5637863228c447ca95928675f2b0f70b3",
   "docs/MASTER.md": "bbe713401728bf73ccfd23fba10a01c6c90d692604720a096f7325d30df8de89",
   "docs/spec/grammar.lark": "33b2c9a090341b3438a937eb092801896151e8e540433d8bdb3b0c56c5101890",
   "docs/spec/language.md": "b17429feb5e48c6a3c7462b9e3114cfe8efa77d7d8c84574a410323cafe65d69",
@@ -16,7 +16,7 @@
   "docs/spec/std.md": "c9b00974e5191e648f0e57104704c9c28cd6ef5f7d1fdae16131425070c20764",
   "docs/spec/style.md": "8e2bda29469eab513d156c94f23f840f1d5d0b2b95d1c9c1dae5b5b710e71a60",
   "docs/tasks/phase-0.md": "bddcdd91b6bbc3f66a0f854cfff7e01c2662be18dd47b989075ea90a3baa8564",
-  "docs/tasks/phase-1.md": "363a93644be589c2c5eb3750bd06fb7ec6f5774ef513a45d372840fe4f5a9dd8",
+  "docs/tasks/phase-1.md": "9adec21c106f45b4a73de4aa5a73b2ba029da2cfa415826fadfdb58185cef4fb",
   "docs/tasks/phase-10.md": "c64e8bda5bf0275d25bb4e05cf2a607ee70b0a88731575d580abc702ee52ca6c",
   "docs/tasks/phase-11.md": "53b1df721ab83ab03f3e2e6892f91f87f646d59468cb707ab26a0849ef9f8bf8",
   "docs/tasks/phase-12.md": "7b92779305021567f4c832457fcc55420df33efbdd802daaf033e306a64ddcef",
@@ -42,6 +42,7 @@
   "clarified messages, numbers and the docs check",
   "design audit: 141 findings fixed",
   "design audit: 141 findings fixed",
-  "bit shifts in the grammar, operator sample"
+  "bit shifts in the grammar, operator sample",
+  "nesting rule, hidden characters, setup notes"
  ]
 }

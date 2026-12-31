@@ -10,7 +10,7 @@ You are building Ice, a memory-safe systems language. The design is finished. Yo
 
 ### First time on a machine
 
-You need Git, Python 3.11 or newer, OpenSSH (for `ssh-keygen`), a C linker, and Rust from [rustup](https://rustup.rs). On Debian or Ubuntu:
+You need Git, Python 3.11 or newer, OpenSSH (for `ssh-keygen`), a C linker (on Windows, the MSVC build tools of Visual Studio), Rust from [rustup](https://rustup.rs), a Git name and email address, and `gh` or the website for pull requests. On Debian or Ubuntu:
 
 ```sh
 sudo apt-get install -y git build-essential openssh-client python3-venv
@@ -26,12 +26,12 @@ python3 -m venv .venv
 .venv/bin/python -m pip install lark==1.3.1
 ```
 
-Run every script with that Python: `.venv/bin/python tools/check_all.py`, or activate the environment first. On Windows the path is `.venv\Scripts\python`, and the repository must be in a short folder such as `C:\dev\ice`, because the linker fails on very long paths.
+Run every script with that Python: `.venv/bin/python tools/check_all.py`, or activate the environment first. Until then, Debian and Ubuntu know only `python3`, and Windows only `python`. On Windows the path is `.venv\Scripts\python`, and the repository must be in a short folder such as `C:\dev\ice`, because the linker fails on very long paths.
 
 ### Branches
 
 - One agent works on the repository at a time, on one branch. Two agents would take the same item.
-- Work on the branch the owner names. If they name none, use `build/phase-N`, and open one pull request for it, so that CI runs.
+- Work on the branch the owner names. If they name none and a pull request of an earlier builder is open, go on with its branch, because `main` is older. Otherwise use `build/phase-N` from `main`, and open one pull request for it, so that CI runs.
 - Merge only with a merge commit, never by squash or rebase, and only if the owner says so or has allowed it for the session.
 - Items 2.12, 5.13, 8.17 and phase 13 need Windows or macOS. CI runs those on free machines while the repository is public. Item 8.17 and phase 13 also need a real Windows 11 desktop: if you have none, log a blocker for the owner.
 
@@ -48,6 +48,8 @@ Run every script with that Python: `.venv/bin/python tools/check_all.py`, or act
 9. Push, and go on to the next item. Do not stop to ask whether to continue.
 
 The owner will not audit your work. The gates and the reviewer decide what is accepted, so treat a rejection as useful and a quick approval as suspicious.
+
+A new crate also needs its `Cargo.toml` and changes `Cargo.lock`, even if the card does not name them.
 
 If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`). Never delete or reword an item to make it easier.
 

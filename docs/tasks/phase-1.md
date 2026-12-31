@@ -47,7 +47,7 @@
 
 ### 1.10
 **Read** reference.md sections 3 and 8. **Files** `crates/ice_driver/src/lib.rs`, `ice_cli`.
-**Do** Find `ice.toml` upward or take a single file. Find all `.icy` files in `src/`, sorted. Report `E0701` for what cannot be read. Parse in parallel, collect errors, print them in order, and return the exit code. File access goes through a trait with a real and an in-memory version.
+**Do** Find `ice.toml` upward or take a single file. Find all `.icy` files in `src/`, sorted. Report `E0701` for what cannot be read. Parse in parallel, on threads with 8 MiB of stack because of the 256 levels, collect errors, print them in order, and return the exit code. File access goes through a trait with a real and an in-memory version.
 **Test** No project, empty `src/`, unreadable file, 100 files with errors in a fixed order. **Traps** Output must not depend on the thread count: run the test with 1 and 8 threads.
 
 ### 1.11

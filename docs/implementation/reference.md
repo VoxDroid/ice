@@ -7,7 +7,7 @@ Look here before you invent a name, number or format. If it is not here, not in 
 | Thing | Limit | When exceeded |
 |---|---|---|
 | Source file | 16 MiB | `E0009` |
-| Depth of a token: how many of these stand around it: `( )`, `[ ]`, `{ }`, a prefix operator, a closure. In a chain such as `a + b + c`, `a.b.c` or `if … else if …`, each operator, step or `else` after it counts too, so `a` has depth 2. | 256 | `E0110` |
+| Depth of a token: how many of these stand around it: `( )`, `[ ]`, `{ }`, a prefix operator, a closure, and the part between `if` or `match` and its `{`. In a chain such as `a + b + c`, `a.b.c` or `if … else if …`, each operator, step or `else` after it counts too, so `a` has depth 2. | 256 | `E0110` |
 | Parameters of a function, fields of a struct or tuple | 255 | `E0111` |
 | Cases of an enum | 65,535 | `E0111` |
 | Steps of one constant evaluation | 10,000,000 | `E0502` |
@@ -121,7 +121,7 @@ help: copy it first: `use_it_up(take name.clone())`
 - **Columns:** an underline has one space or mark for each character, whatever its width on the screen. Line numbers are aligned to the right, as wide as the largest number in the block, with one space before them. `-->` is indented by that width plus one.
 - **Several labels:** lines of code in order, each shown once. Under a line, one underline row for each label, from left to right. `^` marks the main place and `-` the others. If shown lines are not neighbours, a line with `...` stands between them.
 - **A place over several lines:** show the first line underlined to its end, and the last line underlined up to the place's end, with the message there. If other lines lie between them, `...` stands for those.
-- **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces, and other control characters in a line of code as the character U+FFFD, so that a program cannot control the terminal.
+- **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces, and characters without a picture of their own (control characters, zero-width characters and marks for the direction of text) in a line of code as the character U+FFFD, so that a program cannot control the terminal.
 - **Colours:** the word `error` and `^` use `ESC[1;31m`, `warning` and its `^` use `ESC[1;33m`, `help` uses `ESC[1;36m`, line numbers, `|`, `-->` and `-` use `ESC[34m`. Each is ended with `ESC[0m`. Everything else has no colour.
 - In JSON, `level` is `"error"` or `"warning"`. Missing `help`, `file`, `line` and the other places are `null`, and `labels` is `[]`.
 - `--json` prints one object per line: `{"code","level","message","file","line","column","end_line","end_column","labels":[{"message","file","line","column"}],"help"}`.

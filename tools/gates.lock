@@ -10,7 +10,7 @@
   "tools/next_task.py": "01b620410c236e92ca71a57ffe1869165c99ee27e1a5fb32cf04ceccfeca1bda",
   "tools/test_tools.py": "fa1a46a2fcbaf17764712d81050339cd5e56aff0586f53bb168fa47cd74e5739",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
-  "AGENTS.md": "3fe7312c0cc67a86fe470d4c2d1759687de01bf486eb0f2f573b07a35c317a74",
+  "AGENTS.md": "f5d7553e97c11d01976c44a8347f5139f08042e2bceff94009f590a6cb712797",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
   "docs/implementation/no-guessing.md": "2ce0a3e9348d0aed3be9eef70b4691f0cb62919f375e677728840409adbf31bc",
   "docs/reviews/TEMPLATE.toml": "dbf38f6fa5f663e1bbbd25da7ac8d9ef039225792aac25bc9538cdfd89e427f0"
@@ -231,6 +231,7 @@
   "0.8: a box that was opened again needs a new review",
   "0.8: a reopened item keeps its gate open and needs a new verdict",
   "0.8: test the file list, read merged histories, five rechecked items for a gate",
-  "minor findings of 0.8: faster history, rechecked items are checked, the script tests are locked"
+  "minor findings of 0.8: faster history, rechecked items are checked, the script tests are locked",
+  "AGENTS.md: the five notes of the phase 0 auditor"
  ]
 }
