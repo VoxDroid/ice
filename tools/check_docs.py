@@ -11,19 +11,24 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FENCE = re.compile(r" *(`{3,})[\w-]*")
+FENCE = re.compile(r" {0,3}(`{3,})[\w-]*")
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 LINK = re.compile(r"\]\(([^()\[\]<>\"'\\\s]+)\)|\b(?:href|src)=\"([^()\[\]<>\"'\\\s]+)\"")
 # Forms that are not used here, and what to write instead.
 REJECTED = [
+    (re.compile(r"<!--"), "HTML comments are not used"),
+    (re.compile(r"\bsrcset\b", re.I), "use src instead of srcset"),
     (re.compile(r"~~~"), "write code fences with backticks"),
-    (re.compile(r"```"), "a code fence stands alone on its line, with at most one word after it"),
+    (re.compile(r"```"), "a code fence stands alone on its line, indented by at most 3 spaces, with at most one word after it"),
     (re.compile(r"`"), "this backtick has no partner on its line"),
     (re.compile(r"\]\(|\b(?:href|src)\s*=", re.I), 'write links as [text](target) or href="target", without spaces or quotes'),
-    (re.compile(r"\[[^\]]*\]:"), "write links as [text](target), not as definitions"),
-    (re.compile(r"^#+(?![# ])|^ +#+ |^#.*(?:<|&\w+;|(?<!\w)_)"), "a heading starts with # and a space, and has no HTML and no _emphasis_"),
+    (re.compile(r"\]:"), "write links as [text](target), not as definitions"),
+    (re.compile(r"\[[^\]]*$"), "a [ has its ] on the same line"),
+    (re.compile(r"^#+(?![# ])|^ +#+ |^#.*(?:[<\\]|&#?\w+;|(?<!\w)_|[^#\s].*#\s*$|[^\x20-\x7e])"),
+     "a heading starts with # and a space, does not end with #, and is plain ASCII without HTML or _emphasis_"),
 ]
-UNDERLINE = re.compile(r"^ *(=+|-+) *$")
+UNDERLINE = re.compile(r"^\s*(=+|-+)\s*$")
+ESCAPE = re.compile(r"\\[`\[\]]")
 CODE = re.compile(r"(?<![0-9A-Za-z])[EW]\d{4}(?![0-9A-Za-z])")
 CODE_TABLES = {"docs/implementation/reference.md": r"^## 2\. .*?(?=^## |\Z)", "docs/spec/memory.md": r"^## 11\. .*?(?=^## |\Z)",
                "docs/as-built.md": r".*"}
@@ -33,24 +38,28 @@ CODE_FOLDERS = ("docs/", "crates/", "tests/")
 
 def read_lines(text: str) -> tuple[list[str], list[tuple[int, str]]]:
     """Return the lines without code, and everything that is not written in the plain form."""
-    lines, problems, fence, opened = [], [], "", 0
+    lines, problems, fence, opened, before = [], [], "", 0, ""
     for number, line in enumerate(text.split("\n"), 1):
         found = FENCE.fullmatch(line.rstrip())
         if fence:
             if found and set(line.strip()) == {"`"} and len(found.group(1)) >= len(fence):
                 fence = ""
             lines.append("")
+            before = ""
             continue
         if found:
             fence, opened = found.group(1), number
             lines.append("")
             continue
+        if ESCAPE.search(INLINE_CODE.sub("", line)) or ESCAPE.search(line.split("`")[0] + "`" * ("`" in line)):
+            problems.append((number, "do not escape backticks and brackets, use inline code"))
         shown = INLINE_CODE.sub(lambda match: " " * len(match.group()), line)
-        rest = LINK.sub("", shown)
+        rest = LINK.sub("] ", shown)  # so that [text](target): more is not taken for a definition
         problems += [(number, advice) for pattern, advice in REJECTED if pattern.search(rest)][:1]
-        if UNDERLINE.match(line) and lines and lines[-1].strip():
+        if UNDERLINE.match(line) and before.strip():
             problems.append((number, "put an empty line before a line of = or -"))
         lines.append(shown)
+        before = line
     if fence:
         problems.append((opened, "this code fence is not closed"))
     return lines, problems
@@ -112,6 +121,7 @@ def find_problems(files: dict[str, bytes]) -> list[str]:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="backslashreplace")  # the console may not know every character of a file name
     # Files that are in the repository, or would be added to it.
     command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     listed = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout.decode("utf-8")

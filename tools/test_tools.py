@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 import check_deps
 import check_design
@@ -61,6 +62,7 @@ class ReviewTests(unittest.TestCase):
             ("- [ ] 1.2 B\n- [x] 1.3 **Gate:** C\n- [x] 2.1 D\n", "## 1.2 Reopened after a recheck\n", 0),
             ("- [ ] 1.2 B\n- [x] 1.2.1 Part\n", "", 0),
             ("- [ ] 1.2 B\n- [x] 1.20 Other\n", "", 1),
+            ("- [x] 1.2 B\n- [ ] 1.2.1 Part\n", "", 1),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(len(reviews.check_order(reviews.read_items(text), blocked)), count)
@@ -69,6 +71,35 @@ class ReviewTests(unittest.TestCase):
         found = {"1.1": {"findings": [{"text": "a", "open": True}, {"text": "b", "open": False}]},
                  "2.1": {"findings": [{"text": "c"}]}, "1.2": {}}
         self.assertEqual(reviews.check_phase_findings("1.9", found), ["1.9: 1.1 still has an open finding: a"])
+
+    def test_changes_after_the_review_are_found(self):
+        def changed(*steps):
+            """Commit files, review, then apply the steps. Each step is a dict of files, None for a deleted one."""
+            with tempfile.TemporaryDirectory() as folder:
+                root = pathlib.Path(folder)
+                def git(*arguments):
+                    command = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *arguments]
+                    return subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+                def commit(files):
+                    for name, text in files.items():
+                        (root / name).parent.mkdir(parents=True, exist_ok=True)
+                        (root / name).write_text(text) if text is not None else (root / name).unlink()
+                    git("add", "-A")
+                    git("commit", "-qm", "step")
+                git("init", "-q")
+                commit({"code.py": "the reviewed code, long enough to be seen as renamed", "CHECKLIST.md": "- [ ] 1.1 A\n"})
+                reviewed = git("rev-parse", "HEAD")
+                for step in steps:
+                    commit(step)
+                with unittest.mock.patch.object(reviews, "ROOT", root):
+                    return reviews.changed_after_review(reviewed, "1.1")
+        verdict, tick = {"docs/reviews/1.1.toml": 'verdict = "accept"\n'}, {"CHECKLIST.md": "- [x] 1.1 A\n"}
+        code = "the reviewed code, long enough to be seen as renamed"
+        self.assertEqual(changed({**verdict, **tick}), [])
+        self.assertEqual(changed({**verdict, **tick}, {"code.py": "next item"}), [])
+        self.assertEqual(changed(verdict, {"code.py": "other"}, tick), ["code.py"])
+        self.assertEqual(changed(verdict, {"code.py": "other"}), ["code.py"])
+        self.assertEqual(changed({"code.py": None, "docs/reviews/code.py": code}, {**verdict, **tick}), ["code.py"])
 
     def test_a_made_up_commit_is_rejected(self):
         for commit in ("", "HEAD", "0" * 40):
@@ -249,11 +280,16 @@ class DocumentTests(unittest.TestCase):
             ("[a](f(1).md)", f"1: {links}"), ("[a](\nb.md)", f"1: {links}"), ("<a href='b'>", f"1: {links}"),
             ("<a href=b>", f"1: {links}"), ("<a HREF = \"b\">", f"1: {links}"),
             ("> [r]: missing.md", "1: write links as [text](target), not as"), ("- [^1]: note", "1: write links as [text](target), not"),
-            ("a ` tick\n[a](spec/memory.md) ` b", "1: this backtick has no partner"), ("\\` a", "1: this backtick has no"),
+            ("a ` tick\n[a](spec/memory.md) ` b", "1: this backtick has no partner"), ("\\` a", "1: do not escape"),
             ("~~~\na\n~~~", "1: write code fences with"), ("```a``` b", None), ("- ```", f"1: {fence}"), ("> ```", f"1: {fence}"),
             ("```a b\nc", f"1: {fence}"), ("text\n```\n[a](b)", "2: this code fence is not closed"),
             ("````\n```\n", "1: this code fence is not closed"), ("Title\n---", "2: put an empty line before"),
             ("Title\n===", "2: put an empty line before"), ("## <b>x</b>", "1: a heading starts"), ("## _x_", "1: a heading starts"),
+            ("a \\`[x](missing.md) (E99)\\` b", "1: do not escape"), ("[a\\]b]: missing.md", "1: do not escape"),
+            ("[a\nb]: missing.md", "1: a [ has its ]"), ("b]: missing.md", "1: write links as [text](target), not"),
+            ("[a\nb](spec/memory.md)", "1: a [ has its ]"), ("## Title ##", "1: a heading starts"), ("## A &#169;", "1: a heading"),
+            ("## caf\u00e9", "1: a heading starts"), ("`x`\n---", "2: put an empty line"), ("Title\n---\t", "2: put an empty line"),
+            ("<!-- a -->", "1: HTML comments"), ('<img srcset="a.svg">', "1: use src instead"), ("    ```", f"1: {fence}"),
             ("##x", "1: a heading starts"), ("  ## x", "1: a heading starts"),
             ("[a](spec#same)", "1: docs/spec has no heading for #same"), ("[a](spec/memory.md#hidden)", "1: docs/spec/memory.md has no"),
             ("# Here\n[a](#there)", "2: docs/page.md has no heading for #there"),

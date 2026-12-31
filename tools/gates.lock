@@ -3,9 +3,9 @@
   "tools/check_all.py": "ac6cbd903f65829d6a4f1d54f75bc39bf0f530332af131aa2f84667745b87998",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_deps.py": "a149d7219a2fb93c3ef4029bd1260d12712a28cc403e25100d44c9d0515e58c8",
-  "tools/check_docs.py": "c290b904207c42ab92e8ecb349f92280735efca7db41ca6377cf97ed340e8ed8",
+  "tools/check_docs.py": "4d5dc16d8e53ecd43f6ad56b088a5b94597b2e0fb827b465cb7d12e98dda3661",
   "tools/check_grammar.py": "d65a25992a6edc2e8542933f98325aebf1bc4462fec1c1eeb42b7c3d4fe37201",
-  "tools/check_reviews.py": "a21962cd6cb21823ce877a8662c314ef9aba9586ded4e47823c151d556b3909e",
+  "tools/check_reviews.py": "9c59db083983348cab2c49780e59ce0b93d0d53b8d15caab5f96b129a66b0c22",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "d00cd058b6ea358c994138bfa97e5255d3e269dc252ca398b6090f61f1b247f5",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
@@ -225,6 +225,7 @@
   "0.7: the dependency check also verifies where crates come from",
   "0.8: stricter docs check after a rejected review; check_all refuses ICE_UPDATE",
   "design audit: reviews now cover later changes, gates stop everything, docs use plain Markdown, venv setup",
-  "added early safety fuzzing: 3.16.1 and 5.12.1"
+  "added early safety fuzzing: 3.16.1 and 5.12.1",
+  "0.8: close two ways around the rule that code may not change after its review"
  ]
 }

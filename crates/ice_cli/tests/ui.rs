@@ -68,18 +68,27 @@ fn normalise(output: &[u8], folder: &Path) -> String {
     for name in [&long, &plain, &short] {
         text = text.replace(name, "$DIR").replace(&name.replace('\\', "/"), "$DIR");
     }
-    text
+    // What follows the folder is the rest of a path.
+    let mut parts = text.split("$DIR");
+    let mut result = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part.find(char::is_whitespace).unwrap_or(part.len());
+        result += "$DIR";
+        result += &part[..end].replace('\\', "/");
+        result += &part[end..];
+    }
+    result
 }
 
 /// Runs one test and returns the output.
 fn run_case(case: &Path, run: Run) -> String {
     let folder = TempFolder::new();
-    let text = fs::read_to_string(case).expect("the test can be read");
     let args: Vec<String> = if case.extension().is_some_and(|extension| extension == "icy") {
         let name = case.file_name().expect("a file has a name").to_string_lossy().to_string();
         fs::copy(case, folder.0.join(&name)).expect("the test can be copied");
         vec!["check".to_string(), name]
     } else {
+        let text = fs::read_to_string(case).expect("arguments are UTF-8");
         text.lines().map(str::to_string).collect()
     };
     normalise(&run(&args, &folder.0), &folder.0)
@@ -131,7 +140,10 @@ fn snapshots_match() {
         update_wanted(env::var_os("CI"), env::var_os("ICE_UPDATE")).expect("a safe setting");
     let run = |args: &[String], folder: &Path| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ice"));
-        command.args(args).current_dir(folder).output().expect("ice starts").stderr
+        let output = command.args(args).current_dir(folder).output().expect("ice starts");
+        let known = output.status.code().is_some_and(|code| code <= 2);
+        assert!(known, "ice {args:?} ended with {}", output.status);
+        output.stderr
     };
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ui");
     let (count, problems) = run_folder(&folder, update, &run);
@@ -232,4 +244,24 @@ fn every_name_of_the_folder_is_replaced() {
             assert_eq!(normalise(form.as_bytes(), &folder.0), "$DIR");
         }
     }
+}
+
+#[test]
+fn a_program_that_is_not_utf_8_can_be_tested() {
+    let folder = TempFolder::new();
+    fs::write(folder.0.join("bad.icy"), [0xFF]).expect("files can be written");
+    fs::write(folder.0.join("bad.stderr"), "1 byte\n").expect("files can be written");
+    let run = |args: &[String], place: &Path| {
+        let bytes = fs::read(place.join(&args[1])).expect("the program was copied");
+        format!("{} byte\n", bytes.len()).into_bytes()
+    };
+    assert_eq!(run_folder(&folder.0, false, &run), (1, vec![]));
+}
+
+#[test]
+fn paths_in_the_folder_use_slashes() {
+    let folder = TempFolder::new();
+    let path = folder.0.join("a").join("b.icy");
+    let output = format!("at {} \\n and {}", path.display(), path.display());
+    assert_eq!(normalise(output.as_bytes(), &folder.0), "at $DIR/a/b.icy \\n and $DIR/a/b.icy");
 }

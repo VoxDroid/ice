@@ -69,6 +69,7 @@ def check_order(items: list[tuple[bool, str, str]], blocked: str) -> list[str]:
     stops nothing that was already done.
     """
     problems, waiting = [], []
+    open_items = [number for done, number, _ in items if not done]
     headings = dict(re.findall(r"^#+ (\d+(?:\.\d+)+)\b(.*)$", blocked, re.M))
     for done, number, body in items:
         is_gate = body.startswith("**Gate:**")
@@ -76,6 +77,9 @@ def check_order(items: list[tuple[bool, str, str]], blocked: str) -> list[str]:
             if "reopened" not in headings.get(number, "").lower():
                 waiting.append((number, is_gate))
             continue
+        parts = [n for n in open_items if n.startswith(f"{number}.")]
+        if parts:
+            problems.append(f"{number} is ticked but its part {parts[0]} is still open")
         stopping = [n for n, gate in waiting if (is_gate or gate or n not in headings) and not number.startswith(f"{n}.")]
         if stopping:
             problems.append(f"{number} is ticked but {', '.join(stopping[:3])} is still open")
@@ -89,14 +93,18 @@ def check_phase_findings(gate: str, reviews: dict[str, dict]) -> list[str]:
             for finding in review.get("findings", []) if finding.get("open", True)]
 
 
-def changed_after_review(commit: str, review_file: str) -> list[str]:
-    """Files that changed between the reviewed commit and the first commit that accepts it (or now)."""
+def changed_after_review(commit: str, number: str) -> list[str]:
+    """Files that changed between the reviewed commit and the first commit after it that ticks the box (or now)."""
     def git(*arguments: str) -> list[str]:
-        result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+        result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
         return result.stdout.split("\n")[:-1]
-    accepted = git("log", "--reverse", "--format=%H", "-G", '^verdict = "accept"', f"{commit}..HEAD", "--", review_file)
-    end = accepted[:1]
-    names = git("diff", "--name-only", commit, *end)
+    end = []
+    for later in git("rev-list", "--reverse", f"{commit}..HEAD", "--", "CHECKLIST.md"):
+        if (True, number) in {(done, n) for done, n, _ in read_items("\n".join(git("show", f"{later}:CHECKLIST.md")))}:
+            end = [later]
+            break
+    # Without --no-renames, a file moved to docs/reviews/ would hide that it is gone from its old place.
+    names = git("diff", "--name-only", "--no-renames", commit, *end)
     names += [] if end else git("ls-files", "--others", "--exclude-standard")
     return [name for name in names if name not in ("CHECKLIST.md", "docs/blockers.md")
             and not name.startswith("docs/reviews/")]
@@ -157,7 +165,7 @@ def main(arguments: list[str]) -> int:
         if not commit_is_known(review.get("commit", "")):
             found.append("`commit` is not a full hash in this branch's history")
         elif number not in BEFORE_THE_CHANGE_RULE:
-            changed = changed_after_review(review["commit"], f"docs/reviews/{number}.toml")
+            changed = changed_after_review(review["commit"], number)
             found += [f"{name} changed after the review" for name in changed]
         if body.startswith("**Gate:**"):
             problems += check_phase_findings(number, reviews)
