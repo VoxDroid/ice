@@ -19,28 +19,28 @@ This phase decides whether Ice is safe. Read all of [memory.md](../spec/memory.m
 
 ### 3.4
 **Read** memory.md section 2 and "`defer`" in section 5. **Files** `ice_core/src/lower/{scope,drop}.rs`.
-**Do** Moves, drops in reverse order, drop flags for values moved on some paths, `defer`, temporaries. Types that contain themselves through `Box` drop with a work list. Add `Box[T]`.
-**Test** Log the drop order for: normal end, `return`, `break`, `continue`, `fail`, move in one branch, moved field, assignment over an old value, loop that runs zero times, `defer` between two variables. One million boxes. **Traps** On assignment, the old value is dropped after the right side is worked out and before the new one is stored.
+**Do** Moves, drops in reverse order, `defer`, temporaries. Lowering writes a plain `drop` wherever a value may still be there, and 3.8 turns uncertain ones into `drop_if`. `Box[T]` with `new` and `into` as a type that is built into the compiler. Types that contain themselves through `Box` drop with a work list.
+**Test** Log the drop order for: normal end, `return`, `break`, `continue`, assignment over an old value, loop that runs zero times, `defer` between two variables. One million boxes. Moves in one branch and moved fields are tested in 3.8, and `fail` in 4.7. **Traps** On assignment, the old value is dropped after the right side is worked out and before the new one is stored.
 
 ### 3.5
-**Read** std.md, reference.md section 4. **Files** `std/core/{str,list,array}.icy`, `ice_types`, `ice_core`.
-**Do** `Str`, `Array`, `List`, `[T]`, list literals, slices, and the bounds checks. Only the members in std.md that need no generics or closures yet: leave the rest for 4.1 and list them in the card for 4.8. The compiler knows these types by name.
+**Read** std.md, reference.md section 4. **Files** `ice_types/src/builtin.rs`, `ice_core/src/lower/builtin.rs`.
+**Do** `Str`, `Array`, `List`, `[T]`, list literals, `+=` through `ps[i].x`, slices and the bounds checks, built into the compiler and calling `ice_rt`. Exactly these members: `new`, `with_capacity`, `len`, `is_empty`, `capacity`, `push`, `clear`, `truncate`, `swap`, indexing and slicing, and for `Str` also `byte`, `append`, `clone`. All others in std.md come in 4.8, written in Ice.
 **Test** Every member with empty, one and many elements. Slices at both ends, reversed, out of range, in the middle of a character. Growth over each capacity step. **Traps** Capacity 0 is static memory: copy before changing. `i + 1` in a bounds check can overflow.
 
 ### 3.6
 **Read** memory.md sections 4 and 5, language.md section 5. **Files** `ice_types/src/views.rs`, `ice_core/src/lower/views.rs`.
 **Do** View locals, returned views and `maybe view`. Core IR carries the `from` list. Reject `view` anywhere else with a message that explains why.
-**Test** Each allowed place and each forbidden one: field, tuple, `Option`, list, closure result. **Traps** `maybe view` is not an `Option`. It allows only testing, matching, `otherwise` and `.clone()`.
+**Test** Each allowed place and each forbidden one: field, tuple, list. `Option` is tested in 4.8 and closure results in 4.6. Functions with `maybe view` are written by hand in the tests. **Traps** `maybe view` is not an `Option`. It allows only testing, matching, `otherwise` and `.clone()`.
 
 ### 3.7
 **Read** language.md sections 5 and 6. **Files** `ice_types/src/each.rs`, `ice_core/src/lower/each.rs`.
-**Do** Each functions, `yield` and `for`. The body becomes a borrowed closure that returns a signal: go on, stop, or leave. `return` and `fail` in the body carry their value out.
-**Test** `break`, `continue`, `return`, `fail` and `?` in the body, nested loops, `defer` in the each function when the body breaks, an each function that yields nothing. **Traps** After a stop signal the each function must run its drops and may not yield again.
+**Do** Each functions, `yield` and `for`. The body becomes an internal function that shares the frame of its surroundings and returns a signal: go on, stop, or leave. This needs no closures from 4.6. `return` in the body carries its value out.
+**Test** `break`, `continue` and `return` in the body (`fail` and `?` follow in 4.7), nested loops, `defer` in the each function when the body breaks, an each function that yields nothing. **Traps** After a stop signal the each function must run its drops and may not yield again.
 
 ### 3.8
 **Read** compiler.md section 5, step 1. **Files** `crates/ice_own/src/{places,init}.rs`.
-**Do** A tree of places for each function, and forward data flow with full, empty and maybe. Report `E0301`, `E0307`, `E0313`. Set the drop flags.
-**Test** Moves in one branch, in a loop, in a condition, of a field, then filling again. A match that moves in one arm. **Traps** A move inside a loop is an error on the second round, so the analysis must repeat until nothing changes. Test this first.
+**Do** A tree of places for each function, and forward data flow with full, empty and maybe. Report `E0301`, `E0307`, `E0313`. Turn uncertain drops into `drop_if` with a flag, and run the full validator afterwards.
+**Test** The drop log for a move in one branch and for a moved field. Moves in one branch, in a loop, in a condition, of a field, then filling again. A match that moves in one arm. **Traps** A move inside a loop is an error on the second round, so the analysis must repeat until nothing changes. Test this first.
 
 ### 3.9
 **Read** compiler.md section 5, steps 2 and 3, memory.md section 5. **Files** `crates/ice_own/src/{live,sources}.rs`.

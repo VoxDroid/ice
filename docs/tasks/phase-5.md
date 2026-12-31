@@ -3,7 +3,7 @@
 ### 5.1
 **Read** memory.md section 6, reference.md section 4 (Counters). **Files** `ice_types/src/freeze.rs`, `ice_core`, `ice_rt/src/share.rs`.
 **Do** `ice T`, `freeze`, `share`, `thaw`, the `Freezable` bound, `E0308`, `E0309`. A handle is accepted wherever a read-only `T` is.
-**Test** Freeze, read, share, drop in every order. `thaw` with one handle (same address) and with two (a copy). Frozen data inside frozen data. Generic `freeze` with and without the bound. **Traps** Follow the memory orders in reference.md exactly. Views come from the handle, so `thaw h` during a view is `E0304`.
+**Test** Freeze, read, share, drop in every order. `thaw` with one handle (same address) and with two (a copy). Frozen data inside frozen data. The size of `Option[ice T]` is one pointer. Generic `freeze` with and without the bound. **Traps** Follow the memory orders in reference.md exactly. Views come from the handle, so `thaw h` during a view is `E0304`.
 
 ### 5.2
 **Read** memory.md section 7, std.md (`std.sync`), reference.md sections 1 and 5. **Files** `ice_rt/src/tasks.rs`, `ice_types/src/tasks.rs`.

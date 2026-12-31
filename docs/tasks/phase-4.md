@@ -33,12 +33,12 @@
 ### 4.7
 **Read** language.md section 8. **Files** `ice_types/src/errors.rs`, `ice_core/src/lower/errors.rs`.
 **Do** `T ! E`, `fail`, `?`, conversion with `From`, `E0214`, `E0410`. `main` that fails prints and exits with 1.
-**Test** `?` inside closures and each functions, conversion to `Error`, an ignored result, drops on the way out. **Traps** `?` leaves the nearest function or `take` closure, not the block.
+**Test** `?` inside closures and each functions, conversion to `Error`, an ignored result, drops on the way out, `fail` and `?` inside the body of a `for` over an each function, `fail` with `defer`. **Traps** `?` leaves the nearest function or `take` closure, not the block.
 
 ### 4.8
-**Read** std.md. **Files** `std/core/{option,result,error,box}.icy`, and the members left over from 3.5.
-**Do** Every member listed in std.md for these types, and the ones postponed in 3.5: *(3.5 lists them here)*. Null-pointer form of `Option`.
-**Test** Every member. Sizes of `Option[ice T]`, `Option[Box[T]]`, `Option[List[T]]`, `Option[Int]`, `Option[Option[Str]]`. **Traps** `Option[Option[Str]]` needs a tag, because the null form is already used.
+**Read** std.md. **Files** `std/core/{option,result,error,box}.icy`, `std/core/{str,list,array}.icy`.
+**Do** Every member listed in std.md for `Option`, `Result`, `Error`, `Box`, `Str`, `Array` and `List` that 3.5 did not build. Text functions that need Unicode tables, number parsing and sorting wait for 7.1 and 7.2. Null-pointer form of `Option`.
+**Test** Every member. A view inside an `Option` is rejected. Sizes of `Option[Box[T]]`, `Option[List[T]]`, `Option[Int]`, `Option[Option[Str]]`. **Traps** `Option[Option[Str]]` needs a tag, because the null form is already used.
 
 ### 4.9
 **Read** language.md section 4, std.md. **Files** `ice_types/src/derive.rs`.
@@ -58,7 +58,7 @@
 ### 4.12
 **Read** language.md section 9, std.md (`std.system`). **Files** `std/system/*.icy`, `ice_rt/src/system/`.
 **Do** The capabilities named in the item, with in-memory versions, enough for `examples/`. `Files.within` cannot be left through `..`, absolute paths or links.
-**Test** One test suite that runs on both the real and the in-memory version. Attacks on `within`. **Traps** Error texts differ between systems, so map them to `FileError` cases: `NotFound`, `Denied`, `Exists`, `NotAFolder`, `IsAFolder`, `Full`, `Other(Int)`.
+**Test** One test suite that runs on both the real and the in-memory version. Attacks on `within`. Programs that read input (`.stdin` files) and all exit codes. All run tests moved from `test_print` to `sys.out.line`, and `test_print` removed. **Traps** Error texts differ between systems, so map them to `FileError` cases: `NotFound`, `Denied`, `Exists`, `NotAFolder`, `IsAFolder`, `Full`, `Other(Int)`.
 
 ### 4.13
 **Read** acceptance.md. **Files** `docs/reviews/4.13.toml`.

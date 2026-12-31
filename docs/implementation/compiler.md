@@ -17,7 +17,7 @@ Dependencies go only downward in this table. CI checks that.
 | `ice_opt` | Core IR optimiser | 6 |
 | `ice_own` | Ownership checker | 3 |
 | `ice_core` | Core IR: data types, builder, printer, parser, validator, interpreter | 2 |
-| `ice_types` | Names, types, traits, constant evaluation | 2 |
+| `ice_types` | Names, types, traits. When it needs the value of a constant, it asks through a trait, `ConstantSource`, that `ice_driver` implements with the interpreter in `ice_core`. | 2 |
 | `ice_fmt` | Formatter | 1 |
 | `ice_syntax` | Lexer, parser, syntax tree | 1 |
 | `ice_base` | Files, spans, interned names, diagnostics | 1 |
@@ -37,7 +37,7 @@ The standard library is written in Ice, in `std/`.
 | Signatures | Item table to typed signatures | Everything other modules may depend on. |
 | Bodies | One body to a typed body | In parallel. Bidirectional inference inside one body only. |
 | Lower | Typed body to Core IR | Makes moves, drops, checks and `defer` explicit. |
-| Own | Core IR to errors | In parallel. See section 5. |
+| Own | Core IR to Core IR and errors | In parallel. See section 5. Turns uncertain drops into `drop_if`. |
 | Specialise | Generic Core IR to concrete Core IR | Only what the program reaches. |
 | Optimise | Core IR to Core IR | Release only, except section 6 step 1. |
 | Emit | Core IR to object files | Cranelift or LLVM |
@@ -82,7 +82,7 @@ fn sum(xs: read [Int]) -> Int {
 | Control | `goto`, `if`, `switch`, `call`, `return`, `panic`, `unreachable` |
 | Memory areas | `arena_begin`, `arena_end` |
 
-The **validator** runs after every stage in tests: types match, every block ends once, every place is assigned before use, and every value is moved or dropped exactly once on each path.
+The **validator** runs after every stage in tests: types match, every block ends once, every place is assigned before use, and, after the Own stage, every value is moved or dropped exactly once on each path.
 
 The **interpreter** runs Core IR directly and checks every memory access. It defines the correct behaviour. Both back ends are tested against it.
 
@@ -90,11 +90,11 @@ The **interpreter** runs Core IR directly and checks every memory access. It def
 
 One function at a time, using only the signatures of the functions it calls.
 
-1. **Initialised places.** Forward data flow over place paths. Each place is full, empty or maybe. Join of full and empty is maybe. Reports `E0301`, `E0307`. Turns maybe-drops into `drop_if` with a flag.
+1. **Initialised places.** Forward data flow over place paths. Each place is full, empty or maybe. Join of full and empty is maybe. Reports `E0301`, `E0307`, `E0308`, `E0313`. Turns maybe-drops into `drop_if` with a flag.
 2. **Liveness.** Backward data flow for each view local, giving its last uses.
 3. **Sources.** Forward data flow. Each view maps to a set of places. Join is union. Calls use the `from` list. Repeat until nothing changes.
 4. **Conflicts.** At each write, move, drop, `yield` or new `mut view` of a place, look for a live view whose sources overlap it. At each read or new `view`, look for a live `mut view` that overlaps it. Reports `E0303`, `E0304`.
-5. **Calls.** Compare the sources of every `mut` and `take` argument with those of every other argument, including what plain closures use. Reports `E0302`.
+5. **Calls.** Compare the sources of every `mut` and `take` argument with those of every other argument, including what plain closures use. Reports `E0302`, `E0312`, `E0314`.
 6. **Escapes.** Check stores, captures and returns. Reports `E0305`, `E0306`, `E0310`, `E0311`.
 
 Place overlap follows the table in [memory.md](../spec/memory.md) section 3. When unsure, reject.

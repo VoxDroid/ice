@@ -18,7 +18,7 @@ Look here before you invent a name, number or format. If it is not here, not in 
 
 ## 2. Error codes
 
-`E00xx` text, `E01xx` syntax, `E02xx` names and types, `E03xx` ownership ([memory.md](../spec/memory.md) section 11), `E04xx` generics and traits, `E05xx` constants, `E06xx` unsafe and packages, `E07xx` tools and system, `W0xxx` warnings. A released code is never reused. The table is complete for 1.0.
+`E00xx` text, `E01xx` syntax, `E02xx` names and types, `E03xx` ownership ([memory.md](../spec/memory.md) section 11), `E04xx` generics and traits, `E05xx` constants, `E06xx` unsafe and packages, `E07xx` tools and system, `W0xxx` warnings. A released code is never reused. The table, together with `E0301` to `E0314` in memory.md section 11, is complete for 1.0.
 
 | Code | Message (`{}` is filled in) |
 |---|---|
@@ -109,13 +109,19 @@ help: copy it first: `use_it_up(take name.clone())`
 
 - Lines and columns start at 1. A column counts characters, not bytes. Paths are relative and use `/` on every system.
 - Colour is used only when the output is a terminal and `NO_COLOR` is not set.
+- **Warnings** look the same with `warning[W0001]`. **No place** (such as `E0703`): only the first line and `help`.
+- **Several labels:** lines of code in order, each shown once. Under a line, one underline row for each label, from left to right. `^` marks the main place and `-` the others. If shown lines are not neighbours, a line with `...` stands between them.
+- **A place over several lines:** show the first line underlined to its end, then `...`, then the last line underlined up to the place's end, with the message there.
+- **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces.
+- **Colours:** `error` and `^` use `ESC[1;31m`, `warning` and its `^` use `ESC[1;33m`, `help` uses `ESC[1;36m`, line numbers, `|`, `-->` and `-` use `ESC[34m`. Each is ended with `ESC[0m`. Everything else has no colour.
+- In JSON, `level` is `"error"` or `"warning"`. Missing `help`, `file`, `line` and the other places are `null`, and `labels` is `[]`.
 - `--json` prints one object per line: `{"code","level","message","file","line","column","end_line","end_column","labels":[{"message","file","line","column"}],"help"}`.
 - Errors are sorted by file, then position, whatever order threads finish in.
 
 | Event | Exact text on the error output | Exit |
 |---|---|---|
 | Panic | `panic: {message}` then `  at src/main.icy:12:5` | 101 |
-| Overflow | `panic: overflow in {a} + {b} ({type})` | 101 |
+| Overflow | `panic: overflow in {a} + {b} ({type})`, the same with `-`, `*`, `/`, `%`, and `panic: overflow in -{a} ({type})` | 101 |
 | Index | `panic: index {i} is out of bounds for length {n}` | 101 |
 | Division | `panic: division by zero` | 101 |
 | Shift | `panic: shift by {n} is out of range for {type}` | 101 |
@@ -123,7 +129,10 @@ help: copy it first: `use_it_up(take name.clone())`
 | Memory | `panic: out of memory` | 101 |
 | Stack | `panic: stack overflow` | 101 |
 | `main` fails | `error: {the error}` | 1 |
+| Output cannot be written | `panic: cannot write output` | 101 |
 | Compiler bug | `compiler bug: {message}` and a request to report it | 70 |
+
+Every `panic` row is followed by the `  at file:line:column` line. If the place is unknown, that line is left out.
 
 ## 4. Memory layout
 
@@ -163,7 +172,12 @@ Names in `ice_rt`, C calling convention. `ptr` is a raw pointer, `int` a signed 
 | `ice_rt_alloc(size int, align int) -> ptr` | Never returns null. Panics when out of memory. |
 | `ice_rt_grow(ptr, old int, new int, align int) -> ptr` | Resize |
 | `ice_rt_free(ptr, size int, align int)` | Free |
-| `ice_rt_panic(text ptr, len int, file ptr, len int, line u32, column u32)` | Print and exit 101. Never returns. |
+| `ice_rt_panic(text ptr, len int, place ptr)` | Print and exit 101. Never returns. `place` is null or points to a constant `{ file ptr, file_len int, line u32, column u32 }`. |
+| `ice_rt_panic_overflow(op u8, type u8, a u64, b u64, place ptr)` | `op`: 0 `+`, 1 `-`, 2 `*`, 3 `/`, 4 `%`, 5 negation. `type`: 0 to 7 for `I8 I16 I32 Int U8 U16 U32 U64`. Values are widened to 64 bits, with sign for signed types. |
+| `ice_rt_panic_index(index int, length int, place ptr)` | Index and slice errors |
+| `ice_rt_panic_shift(amount int, type u8, place ptr)` | Shift errors |
+| `ice_rt_panic_convert(from u8, value u64, to u8, place ptr)` | Conversion errors. `from` 8 is `F64`, given as its bits. |
+| `ice_rt_test_print(kind u8, value u64)` | Section 9 only |
 | `ice_rt_share(ptr)`, `ice_rt_release(ptr) -> u8` | Counter. `release` returns 1 if this was the last handle. |
 | `ice_rt_write(stream u8, ptr, len int) -> i32` | 1 output, 2 error output. Returns 0 or a system error. |
 | `ice_rt_group_new() -> ptr`, `_spawn(group, code, env)`, `_wait(group) -> i32` | Task groups |
@@ -173,7 +187,16 @@ Files, clock, random numbers, network and processes get functions named `ice_rt_
 
 ## 6. Symbol names
 
-`ice.` + package + `.` + module path + `.` + item, then `.` and 16 hex digits of a SHA-256 of the full type arguments if there are any. Example: `ice.app.net.http.get`. The program entry is `main`, which calls `ice_rt_start`.
+| Item | Symbol |
+|---|---|
+| Function | `ice.PACKAGE.MODULE.NAME` |
+| Method in `impl T` | `ice.PACKAGE.MODULE.<T>.NAME` |
+| Method in `impl Trait for T` | `ice.PACKAGE.MODULE.<T:Trait>.NAME` |
+| Closure number N in a function, counted from 0 in source order | the function's symbol + `.{N}` |
+| `test` block number N in a module | `ice.PACKAGE.MODULE.{test N}` |
+| Any of these with type arguments | the symbol + `.` + hash |
+
+`T` and `Trait` are written as in source without spaces, with full module paths and without type arguments of the `impl` itself. The hash is the first 8 bytes of the SHA-256 of the type arguments, as 16 lowercase hex digits. The hashed text is each argument written with full paths, such as `std.collections.List[Int]`, joined with `,`, in UTF-8. Example: `ice.app.net.http.get`. The program entry is `main`, which calls `ice_rt_start`.
 
 ## 7. Files
 
@@ -244,3 +267,19 @@ sha256 = "64 hex digits"
 `ice run --watch` starts again after each change. `--target NAME` builds for another system.
 
 All commands accept `--json`, `--verbose` and `--quiet`. They look for `ice.toml` in the current folder, then in its parents. `ice run FILE.icy` works without a project.
+
+## 9. Help while building
+
+Printing needs `Str` (3.5) and `System` (4.12). Until then:
+
+- `test_print(x)` is a built-in for integers, floats, `Bool` and `Char`. It writes the value and a newline to the normal output. It exists only if the environment variable `ICE_INTERNAL_TESTS` is `1`. Otherwise it is `E0201`. Run tests set the variable. **Item 4.12 moves the tests to `sys.out.line` and removes `test_print` completely.**
+- `fn main()` without a parameter is always allowed, also in the finished language.
+- `ice new` writes `fn main() { }` until 4.12, and from then on:
+
+```ice
+use std.system.System
+
+fn main(mut sys: System) ! Error {
+    sys.out.line("Hello from Ice")?
+}
+```

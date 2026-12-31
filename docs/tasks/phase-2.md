@@ -12,7 +12,7 @@
 
 ### 2.3
 **Read** language.md section 5. **Files** `crates/ice_types/src/{signatures,bodies}.rs`.
-**Do** Check signatures first, for all modules, then bodies in parallel. Positional arguments come before named ones, and defaults are constants. `E0208` says which argument is wrong and why.
+**Do** Check signatures first, for all modules, then bodies in parallel. Positional arguments come before named ones. Defaults are literals only until 2.15 adds constants. `E0208` says which argument is wrong and why.
 **Test** Missing, extra, unknown, double and reordered named arguments, hiding a name, recursion, calling something that is not a function. **Traps** A body must never affect another body's result. Test that the order of functions does not matter.
 
 ### 2.4
@@ -62,8 +62,8 @@
 
 ### 2.13
 **Read** reference.md sections 7 and 8. **Files** `ice_cli`, `ice_driver`.
-**Do** `new`, `build` and `run` as in the table. `run` passes arguments, input, output and the exit code through unchanged. Ctrl+C ends both programs.
-**Test** `ice new` then `ice run` in a temporary folder, existing folder, bad name, program that reads input, exit code 7. **Traps** `ice run` prints nothing of its own to the normal output.
+**Do** `new`, `build` and `run` as in the table. `run` passes arguments, input, output and the exit code through unchanged. Ctrl+C ends both programs. `ice new` writes the text in reference.md section 9.
+**Test** `ice new` then `ice run` in a temporary folder, existing folder, bad name, exit code 101. Reading input and other exit codes are tested in 4.12. **Traps** `ice run` prints nothing of its own to the normal output.
 
 ### 2.14
 **Read** language.md section 11, reference.md section 8. **Files** `crates/ice_driver/src/test_runner.rs`, `ice_types`.
@@ -71,15 +71,15 @@
 **Test** Pass, fail, panic, time limit, filter, no tests, two tests with one name. **Traps** Print results in source order. Exit code 1 if any fail.
 
 ### 2.15
-**Read** language.md section 5. **Files** `crates/ice_core/src/constant.rs`, `ice_types`.
+**Read** language.md section 5. **Files** `crates/ice_core/src/constant.rs`, `ice_types`, `ice_driver` (which connects them through `ConstantSource`).
 **Do** Run `const` values and `const fn` with the interpreter from 2.9. Step limit 10,000,000. `E0501` to `E0503`. A circle of constants is an error.
 **Test** Overflow, endless loop, capability use, constants that depend on each other across modules. **Traps** Results must not depend on the machine that compiles.
 
 ### 2.16
 **Read** quality.md section 2. **Files** `crates/ice_driver/tests/run.rs`, `tests/run/`.
 **Do** Run each program on every available engine and compare output, exit code and error output with the `.stdout`, `.stderr` and `.exit` files. Take engines from a list so that LLVM can be added in 6.2.
-**Test** The runner reports a planted difference between engines. **Traps** Programs that need fixed input get it from a `.stdin` file.
+**Test** The runner reports a planted difference between engines. **Traps** Programs print with `test_print`, see reference.md section 9. `.stdin` files are added in 4.12.
 
 ### 2.17
 **Read** acceptance.md. **Files** `tests/run/`, `docs/reviews/2.17.toml`.
-**Do** Reach 100 run tests. At least 10 each for arithmetic, limits, panics, loops, functions, constants and printing. **Test** All agree on both engines. **Traps** 100 variations of one program do not count. The auditor checks the spread.
+**Do** Reach 100 run tests. At least 10 each for arithmetic, limits, panics, loops, functions, constants, floats and characters. **Test** All agree on both engines. **Traps** 100 variations of one program do not count. The auditor checks the spread.

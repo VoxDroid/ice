@@ -4,7 +4,7 @@ Version 0.1. Syntax is defined by [grammar.lark](grammar.lark), which wins if th
 
 ## 1. Programs
 
-A **package** is a folder with an `ice.toml` and a `src/` folder. Each `.icy` file is a module named by its path: `src/net/http.icy` is `net.http`. A program starts at `fn main` in `src/main.icy`. A library starts at `src/lib.icy`.
+A **package** is a folder with an `ice.toml` and a `src/` folder. Each `.icy` file is a module named by its path: `src/net/http.icy` is `net.http`. A program starts at `fn main` in `src/main.icy`. It takes `mut sys: System` or nothing. A library starts at `src/lib.icy`.
 
 - `use a.b.C` brings a name in. `use a.b.{C, D}` brings in several. There are no wildcard imports.
 - Everything is private to its module unless marked `pub`.

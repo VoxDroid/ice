@@ -8,7 +8,7 @@
 ### 1.2
 **Read** reference.md sections 2 and 3, compiler.md section 9. **Files** `crates/ice_base/src/{diagnostic,render}.rs`.
 **Do** A `Code` enum with every code in the table, each with its number and level. `Diagnostic` with message, primary span, labels and help. A sink that sorts, removes exact duplicates and stops showing after 50. Three writers: plain, coloured, JSON.
-**Test** Exact output for one label, several on one line, several lines, a span over many lines, tabs, wide characters, empty span at the end of the file. JSON is read back and compared. A test reads reference.md and checks that the enum and the table agree. **Traps** Write to `&mut dyn Write`, never straight to the terminal. No colour codes in JSON.
+**Test** Exact output for one label, several on one line, several lines, a span over many lines, tabs, wide characters, empty span at the end of the file. JSON is read back and compared. A test reads the tables in reference.md section 2 and memory.md section 11 and checks that the enum agrees with both. **Traps** Write to `&mut dyn Write`, never straight to the terminal. No colour codes in JSON.
 
 ### 1.3
 **Read** language.md section 2, the terminals in grammar.lark, `insert_separators` in check_grammar.py. **Files** `crates/ice_syntax/src/{token,lexer}.rs`.
