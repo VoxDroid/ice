@@ -8,7 +8,7 @@
 
 ### 0.8
 **Read** no-guessing.md. **Files** `tools/check_docs.py`, `tools/test_tools.py`, `tools/check_all.py`.
-**Do** For every `.md` file: relative links lead to a file that exists, and `#anchors` to a heading. `(E9)`-style evidence IDs exist in evidence.md, and `D9`-style IDs in decisions.md. Every `E0123` or `W0001` code in `docs/`, `crates/` and `tests/` is in reference.md section 2 or memory.md section 11. Every checklist item has a card, which `check_tasks.py` already does, so do not repeat that. Do not open web links, because CI must work offline.
+**Do** For every `.md` file: relative links lead to a file that Git knows, with the same upper and lower case, and `#anchors` to a heading. This covers inline links, link definitions, and `href` and `src` in HTML. `(E9)`-style evidence IDs exist in evidence.md, and `D9`-style IDs in decisions.md. Every code made of `E` or `W` and four digits in `docs/`, `crates/` and `tests/` is in the tables of reference.md section 2 or memory.md section 11, without exceptions. Text in code fences, inline code and HTML comments is not checked for links and IDs. Code blocks written only by indenting are not used in this repository, so their text is checked like any other. A fence that is never closed is an error. Every checklist item has a card, which `check_tasks.py` already does, so do not repeat that. Do not open web links, because CI must work offline.
 **Test** One good and one bad sample for each rule. **Traps** Skip fenced code when looking for links: `f[a](b)` is not a link. `E9` is evidence, `E0301` is an error code.
 
 ### 0.9

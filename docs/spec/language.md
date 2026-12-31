@@ -21,10 +21,22 @@ Source is UTF-8. Names use ASCII letters, digits and `_`, and cannot start with 
 
 | Kind | Examples | Default type |
 |---|---|---|
-| Integer | `42`, `1_000`, `0xFF`, `0b1010`, `7u8` | `Int`, unless the context fixes another integer type |
+| Integer | `42`, `1_000`, `0xFF`, `0b1010`, `7u8`, `0xFFu8` | `Int`, unless the context fixes another integer type |
 | Float | `1.5`, `2.0e-3`, `1.5f32` | `F64`, unless the context fixes `F32` |
 | Text | `"hi ${name}\n"` | `Str`. A plain literal does not allocate, its bytes are part of the program, and changing it copies them first. With `${...}` it builds a new `Str`. |
 | Character | `'a'`, `'\u{2744}'` | `Char` |
+
+The edge cases:
+
+| Written | Result |
+|---|---|
+| `0x`, `0b`, `0x_`, `0xG` | `E0005`: no digit follows the prefix |
+| `12abc`, `0b12`, `1e5`, `1f32`, `1.5x` | `E0006`: whatever letters, digits and `_` follow the number and are not a known ending are named as the ending. A float always has a `.` with digits on both sides. |
+| `1_000_`, `1__0` | Allowed. `_` means nothing. |
+| `\x80` and above, `\u{}`, `\u{110000}`, `\u{D800}` | `E0003`: `\x` takes two digits up to `7F`, and `\u{...}` one to six digits that name a character |
+| `''`, `'ab'` | `E0004` |
+| A quote without its partner on the same line | `E0002`, for text and for characters |
+| `$` without `{` | A plain `$` |
 
 Escapes are `\n \r \t \0 \\ \" \' \$ \x7F \u{...}`. A literal that does not fit its type is a compile error. `-128i8` is checked as one value. Text inside `${...}` is an expression without quotes or braces. The compiler parses it separately, since the grammar sees one string token. Write `(t.0).1` for nested tuples, because `0.1` is a float.
 

@@ -24,7 +24,7 @@
 **Test** A program with a known slow function and a known leak. Both kinds of coverage agree on plain code. **Traps** Sampling rights differ: where the system does not allow it, explain how.
 
 ### 9.7
-**Read** decisions.md, no-guessing.md. **Files** `crates/ice_lint/`. **Do** 30 checks with codes from `W0100`, each with a reason and an example. `ice fix` applies only changes that keep the meaning.
+**Read** decisions.md, no-guessing.md. **Files** `crates/ice_lint/`. **Do** 30 checks with codes that start with `W01`, each with a reason and an example. `ice fix` applies only changes that keep the meaning.
 **Test** Each check fires, stays silent on a similar correct program, and its fix compiles and behaves the same. **Traps** One false alarm in `std/` or `examples/` means the check is not ready.
 
 ### 9.8

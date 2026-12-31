@@ -168,22 +168,22 @@ This is an argument, not a proof. Fuzzing tests it. A mechanised proof is welcom
 
 Each has a stable code, and the test suite must show each one firing and a similar valid program passing.
 
-| Code | Meaning |
-|---|---|
-| `E0301` | Used after it was moved |
-| `E0302` | `mut` or `take` argument overlaps another argument |
-| `E0303` | Changed while a view is in use, or read while a `mut view` is in use |
-| `E0304` | Moved while a view is in use |
-| `E0305` | View stored or captured where it can escape |
-| `E0306` | Returned view is not covered by `from` |
-| `E0307` | Moved out of an element, a view or a frozen value |
-| `E0308` | Changed a frozen value |
-| `E0309` | Type cannot be frozen |
-| `E0310` | Value cannot be sent to a task |
-| `E0311` | Value leaves its arena |
-| `E0312` | Missing `mut` or `take` at the call |
-| `E0313` | Changed something that is not `var` or `mut` |
-| `E0314` | Closure changes something its kind does not allow |
+| Code | Message (`{}` is filled in) | Meaning |
+|---|---|---|
+| `E0301` | `{}` was already moved | Used after it was moved |
+| `E0302` | `{}` is used twice in this call | `mut` or `take` argument overlaps another argument |
+| `E0303` | cannot change `{}` while it is viewed, or: cannot read `{}` while a `mut view` of it is in use | Changed while a view is in use, or read while a `mut view` is in use |
+| `E0304` | cannot move `{}` while it is viewed | Moved while a view is in use |
+| `E0305` | a view cannot be stored here | View stored or captured where it can escape |
+| `E0306` | the returned view may point to `{}`, which `from` does not name | Returned view is not covered by `from` |
+| `E0307` | cannot move out of `{}` | Moved out of an element, a view or a frozen value |
+| `E0308` | cannot change `{}`, because it is frozen | Changed a frozen value |
+| `E0309` | {} cannot be frozen | Type cannot be frozen |
+| `E0310` | {} cannot be sent to a task | Value cannot be sent to a task |
+| `E0311` | `{}` cannot leave the arena `{}` | Value leaves its arena |
+| `E0312` | write `{}` before this argument | Missing `mut` or `take` at the call |
+| `E0313` | cannot change `{}`, because it is not `var` or `mut` | Changed something that is not `var` or `mut` |
+| `E0314` | this closure cannot change `{}` | Closure changes something its kind does not allow |
 
 ## 12. Attack programs
 

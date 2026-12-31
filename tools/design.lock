@@ -8,13 +8,13 @@
   "docs/implementation/hard-wall.md": "ba169103a2200dffedb4b0faac19d05d5825fa1a4fd393ee7d085b9cec4f46e1",
   "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
   "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
-  "docs/implementation/reference.md": "4bc6474286472b2445b4d58f251d73986810b3547c04ff4aa89fc4d8cfc57ad6",
+  "docs/implementation/reference.md": "89ca82b714aa05ec448c7209914a695443fcbea2303773dd17be0cee871aab2b",
   "docs/MASTER.md": "bbe713401728bf73ccfd23fba10a01c6c90d692604720a096f7325d30df8de89",
-  "docs/spec/grammar.lark": "0f5f7365496bb76ed6d9ed5121a9c47e214cf6bbff7950d39b17237a116f17c4",
-  "docs/spec/language.md": "86d9bb1c1ffb8f8a92db5c41002a37c7d0c63973f32830e774a2ddfff12f0272",
-  "docs/spec/memory.md": "11899bae326bd7a87c6e9c766d414ccf648ca1907db0cf1f9cbab5a16d2cc058",
+  "docs/spec/grammar.lark": "fb60c1be2b8ba44290308f75435c93ff9cc34374c8bb75ab763343fed8b2e7ba",
+  "docs/spec/language.md": "3c27aeb745fdccc6e0a51169875a350870ea9bd2d12cf25fafe9a96cc9b9b9b0",
+  "docs/spec/memory.md": "6934722036d575f55e869d66c1da4175b617d0736e845703b0509787ce9cbde4",
   "docs/spec/std.md": "aa392f063fc01c5a475592f7b6eb6f9d22fec5d5285ff829bb8297e83bfab9d1",
-  "docs/tasks/phase-0.md": "ed49c35efb64709439f4d44ba8bb011f119dd94b17a0340be25ec77018436a19",
+  "docs/tasks/phase-0.md": "e19cec02dadc6bc0c4f433b90fe01e3ff2c8e7777e8ae0ba188e76b80b622a51",
   "docs/tasks/phase-1.md": "30033bdcbac4d7ad1f46405e9dd438489d721eeed7583c5b6f40c925d9b9acb4",
   "docs/tasks/phase-10.md": "c64e8bda5bf0275d25bb4e05cf2a607ee70b0a88731575d580abc702ee52ca6c",
   "docs/tasks/phase-11.md": "53b1df721ab83ab03f3e2e6892f91f87f646d59468cb707ab26a0849ef9f8bf8",
@@ -27,7 +27,7 @@
   "docs/tasks/phase-6.md": "8d2d8b192238d15d8e71d48c11493e6b7260cf6432fff38a9151b56226f1a265",
   "docs/tasks/phase-7.md": "e03f657f12309a4b733cddfae3aea029544699ed3b495e23af0a6317ba815684",
   "docs/tasks/phase-8.md": "6c3d6b3825789c3c62158137cec956256ccfbe4bf1ce851675ca293233d22716",
-  "docs/tasks/phase-9.md": "4b99d6af54ddfb7562408a71db6fca3251964614d3f32df04018c2ded1cf2c1a",
+  "docs/tasks/phase-9.md": "490e1a665422ace135b18a25f12ce9fbc856f164a448238e26ce3eede959f5a4",
   "docs/tasks/README.md": "c4234f5f048bbc8211a57632dc9950e504df86b4963f487910dcff8967b355b9",
   "tools/check_design.py": "8b2a34a7d681c9f78715fdfe475ba29c46281951d888e0352cc1b94876dd25ee"
  },
@@ -37,6 +37,7 @@
   "fixed seven gaps found by a plan review: build order, constants, drop flags, panics, symbols, message format",
   "listed the benchmark runner and lint crates",
   "closed six memory holes found by a second hostile review",
-  "first signed design"
+  "first signed design",
+  "clarified messages, numbers and the docs check"
  ]
 }

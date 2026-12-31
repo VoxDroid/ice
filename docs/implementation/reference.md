@@ -12,7 +12,7 @@ Look here before you invent a name, number or format. If it is not here, not in 
 | Cases of an enum | 65,535 | `E0111` |
 | Steps of one constant evaluation | 10,000,000 | `E0502` |
 | Depth of generic specialisation | 128 | `E0408` |
-| Errors shown in one run | 50, then "and N more" | |
+| Errors and warnings shown in one run | 50 together, then a line `and N more`. With `--json`, all of them. | |
 | Stack of a task thread | 8 MiB reserved | Stack overflow message, exit 101 |
 | Size of one value or allocation | 2^63 - 1 bytes, checked before multiplying | Panic |
 
@@ -28,9 +28,9 @@ Look here before you invent a name, number or format. If it is not here, not in 
 | `E0004` | character literal must hold exactly one character |
 | `E0005` | number has no digits after its prefix |
 | `E0006` | unknown number ending `{}` |
-| `E0007` | file is not valid UTF-8 |
+| `E0007` | `{}` is not valid UTF-8 |
 | `E0008` | hidden text-direction character is not allowed |
-| `E0009` | file is larger than 16 MiB |
+| `E0009` | `{}` is larger than 16 MiB |
 | `E0101` | expected {}, found {} |
 | `E0102` | `{}` is not closed |
 | `E0103` | `{}` is a reserved word |
@@ -109,11 +109,13 @@ help: copy it first: `use_it_up(take name.clone())`
 
 - Lines and columns start at 1. A column counts characters, not bytes. Paths are relative and use `/` on every system.
 - Colour is used only when the output is a terminal and `NO_COLOR` is not set.
-- **Warnings** look the same with `warning[W0001]`. **No place** (such as `E0703`): only the first line and `help`.
+- **Warnings** look the same with `warning[W0001]`. **No place** (`E0007`, `E0009`, and `E07xx`): only the first line and `help`. The name of a file is then part of the message.
+- **Blocks:** each block with a place begins and ends with an empty `|` line, also if no `help` follows. One empty line stands between two messages, and before `and N more`.
+- **Words for `E0101`:** a symbol or keyword is written as in source, in backticks. Everything else is one of: a name, a number, a text, a character, a type, an expression, a pattern, an item, the end of the line (for a `;` that a newline made), the end of the file. Characters that cannot be seen are written as `\u{...}` in every message.
 - **Several labels:** lines of code in order, each shown once. Under a line, one underline row for each label, from left to right. `^` marks the main place and `-` the others. If shown lines are not neighbours, a line with `...` stands between them.
-- **A place over several lines:** show the first line underlined to its end, then `...`, then the last line underlined up to the place's end, with the message there.
+- **A place over several lines:** show the first line underlined to its end, and the last line underlined up to the place's end, with the message there. If other lines lie between them, `...` stands for those.
 - **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces.
-- **Colours:** `error` and `^` use `ESC[1;31m`, `warning` and its `^` use `ESC[1;33m`, `help` uses `ESC[1;36m`, line numbers, `|`, `-->` and `-` use `ESC[34m`. Each is ended with `ESC[0m`. Everything else has no colour.
+- **Colours:** the word `error` and `^` use `ESC[1;31m`, `warning` and its `^` use `ESC[1;33m`, `help` uses `ESC[1;36m`, line numbers, `|`, `-->` and `-` use `ESC[34m`. Each is ended with `ESC[0m`. Everything else has no colour.
 - In JSON, `level` is `"error"` or `"warning"`. Missing `help`, `file`, `line` and the other places are `null`, and `labels` is `[]`.
 - `--json` prints one object per line: `{"code","level","message","file","line","column","end_line","end_column","labels":[{"message","file","line","column"}],"help"}`.
 - Errors are sorted by file, then position, whatever order threads finish in.
