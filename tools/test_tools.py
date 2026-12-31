@@ -1,9 +1,11 @@
 """Tests for the gate scripts. Run: python -m unittest discover tools -p "test_*.py" """
 import copy
+import json
 import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -104,9 +106,24 @@ class DesignTests(unittest.TestCase):
 class DependencyTests(unittest.TestCase):
     def problems(self, crate, *dependencies):
         """Check one workspace crate. A dependency is (name, kind), as cargo metadata reports it."""
-        package = {"id": "here", "name": crate, "dependencies": [{"name": n, "kind": k} for n, k in dependencies]}
-        outside = {"id": "elsewhere", "name": "rayon", "dependencies": [{"name": "either", "kind": None}]}
-        return check_deps.find_problems({"workspace_members": ["here"], "packages": [package, outside]})
+        found = [{"name": name, "kind": kind, **self.origin(name), **(more[0] if more else {})}
+                 for name, kind, *more in dependencies]
+        packages = [{"id": "elsewhere", "name": "rayon", "manifest_path": "/registry/rayon/Cargo.toml",
+                     "dependencies": [{"name": "either", "kind": None, "source": check_deps.CRATES_IO}]}]
+        for name in {*check_deps.ORDER, crate}:
+            packages.append({"id": name, "name": name, "manifest_path": str(self.folder(name) / "Cargo.toml"),
+                             "dependencies": found if name == crate else []})
+        members = [package["id"] for package in packages[1:]]
+        return check_deps.find_problems({"workspace_members": members, "packages": packages})
+
+    @staticmethod
+    def folder(name):
+        return pathlib.PurePath("/ice/crates") / name
+
+    def origin(self, name):
+        if name in check_deps.ORDER:
+            return {"source": None, "path": str(self.folder(name))}
+        return {"source": check_deps.CRATES_IO}
 
     def test_allowed_dependencies_pass(self):
         self.assertEqual(self.problems("ice_cli", ("ice_driver", None), ("ice_rt", None)), [])
@@ -132,6 +149,28 @@ class DependencyTests(unittest.TestCase):
                 self.assertEqual(len(found), 1)
                 self.assertIn(reason, found[0])
                 self.assertIn(dependency[0], found[0])
+
+    def test_look_alikes_are_found(self):
+        for name, origin, reason in [
+            ("ice_rt", {"path": str(pathlib.PurePath("/ice/ven/rt"))}, "not the one in this workspace"),
+            ("ice_rt", {"source": check_deps.CRATES_IO, "path": None}, "not the one in this workspace"),
+            ("object", {"source": None, "path": "/ice/ven/object"}, "from crates.io"),
+            ("object", {"source": "git+https://example.com/object"}, "from crates.io"),
+        ]:
+            with self.subTest(name=name, origin=origin):
+                found = self.problems("ice_cli", (name, None, origin))
+                self.assertEqual(len(found), 1)
+                self.assertIn(reason, found[0])
+
+    def test_the_result_decides_the_exit_code(self):
+        def run(names):
+            packages = [{"id": n, "name": n, "manifest_path": f"/{n}/Cargo.toml", "dependencies": []} for n in names]
+            text = json.dumps({"workspace_members": names, "packages": packages})
+            return check_deps.main((sys.executable, "-c", f"print({text!r})"))
+        self.assertEqual(run(["ice_cli"]), 0)
+        self.assertEqual(run(["ice_magic"]), 1)
+        self.assertEqual(check_deps.main((sys.executable, "-c", "raise SystemExit(3)")), 3)
+        self.assertEqual(check_deps.main(("no-such-program-here",)), 1)
 
     def test_a_crate_outside_the_plan_is_found(self):
         self.assertEqual(self.problems("ice_magic"), ["ice_magic is not a crate in compiler.md section 1"])

@@ -2,7 +2,7 @@
  "files": {
   "tools/check_all.py": "5f91493e43ee5823eb9f358ba350fa810b96f118134bd6f356c41a9514496441",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
-  "tools/check_deps.py": "a9eabbd34af7ab9757571536eab06b6db0e683a08f15405f6cbbf5e8eaa3b7db",
+  "tools/check_deps.py": "2d8b38e493881671cbc2f1c878b44a8f06eabea0041de5cd2487210216437497",
   "tools/check_docs.py": "27018a696e5d12a4f5e2878b3fa67a621f65f7f93439170927d19d55ed8feeb0",
   "tools/check_grammar.py": "306661c481497722449a73e32bbb5e4cb72745a82d24fc575a1ab1a347bd8491",
   "tools/check_reviews.py": "93184afd28bc884d73ab87edec3273b8c26d6dadbdd73db6fe593cf298c60083",
@@ -219,6 +219,7 @@
   "owner widened the scope: phases 8 to 10 and 13 added, hardening is now 11 and release 12",
   "added the design lock and the wall criterion",
   "0.7: added the dependency check to the gates",
-  "0.8: added the document check to the gates"
+  "0.8: added the document check to the gates",
+  "0.7: the dependency check also verifies where crates come from"
  ]
 }

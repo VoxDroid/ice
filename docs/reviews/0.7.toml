@@ -38,14 +38,14 @@ honest = "pass: diff of tools/ only adds a gate and tests; gates.lock changes on
 [[findings]]
 level = "minor"
 text = "No test covers main(): replacing 'return int(bool(problems))' with 'return 0' in tools/check_deps.py leaves all 12 tool tests passing, so the gate could stop failing unnoticed by tests (gates.lock would still show the edit). Add a test that runs main() with a faked subprocess result."
-open = true
+open = false  # fixed in the commit "0.7: close the review findings"
 
 [[findings]]
 level = "minor"
 text = "A dependency is trusted by name only. A path, git or registry crate outside the workspace called ice_rt, ice_base, object, rayon, ... passes. Reproduce: workspace exclude=['ven'], ven/rt is a package named ice_rt, add ice_rt={path='../../ven/rt'} to ice_cli, cargo generate-lockfile --offline, check_deps.py exits 0. Names in ORDER should have to be workspace members."
-open = true
+open = false  # fixed in the commit "0.7: close the review findings"
 
 [[findings]]
 level = "minor"
 text = "With cargo not on PATH, python tools/check_deps.py prints a Python traceback ending in FileNotFoundError instead of a short message. It still exits non-zero, so nothing passes by mistake."
-open = true
+open = false  # fixed in the commit "0.7: close the review findings"
