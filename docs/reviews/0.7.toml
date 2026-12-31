@@ -1,0 +1,51 @@
+item = "0.7"
+commit = "ef1431ed17f83610efa0a6207c86ac214055d708"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, fresh reviewer of 0.7"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = "In tools/check_deps.py changed '<=' to '<' in the order test: test_forbidden_dependencies_are_named failed on ('ice_base','dev'). Treating build deps as dev also failed it. Making main() return 0 failed no test (finding 1). All undone with git checkout."
+
+[[attacks]]
+tried = "Real manifests: ice_base depends upward on ice_cli through a rename (zz = {package='ice_cli'}); ice_syntax has cfg(unix) build-dependency insta and cfg(windows) dev-dependency serde renamed to object"
+result = "Exit 1. All three reported: not below it, insta only in [dev-dependencies], serde is not allowed. Renames and target tables do not hide anything."
+
+[[attacks]]
+tried = "Real manifests: new unplanned member ice_magic, ice_rt with a build-dependency sha2, ice_driver with an optional serde dependency"
+result = "Exit 1. All three reported, each naming the crate and the dependency."
+
+[[attacks]]
+tried = "Excluded path crates posing as allowed names: ice_cli depends on a local 'object' (which depends on serde) and a local 'ice_rt' containing unsafe"
+result = "Exit 0, accepted: names are matched without looking at the source (finding 2). The serde part is indirect, which the card says is not checked."
+
+[[attacks]]
+tried = "Stale Cargo.lock (added a path dependency without updating it) and a broken Cargo.toml"
+result = "Exit 101 both times, with cargo's own message naming the file and reason. No false success."
+
+[criteria]
+complete = "pass: tools/check_deps.py runs cargo metadata --locked, holds both lists, checks direct dependencies, is in GATES of check_all.py and in LOCKED; no stubs"
+spec = "pass: ORDER matches the 16 rows of compiler.md section 1 and ALLOWED matches its line on allowed dependencies; ice_rt rule enforced; real upward and unknown deps gave exit 1"
+wall = "pass: git show --stat: check_all, check_deps, test_tools per the card, plus check_reviews.py (LOCKED) and gates.lock that the card's Do line requires; check_design.py passes"
+grounded = "pass: traced ORDER and ALLOWED to compiler.md section 1, the cargo command and cranelift-* prefix to the 0.7 card, and metadata keys and dev/build kinds to real runs of my attacks"
+tests = "pass: 9 failure cases, success cases, unplanned crate and a list-vs-compiler.md test; 3 of 4 mutations were caught; main()'s exit code is untested (minor, the card asks for pure-function tests)"
+safety = "n/a: only Python gate scripts and the gate lock changed; no compiler crate, std or memory.md touched"
+errors = "pass: stale lock and broken manifest exit 101 with cargo's message and place; violations name crate and dependency"
+simple = "pass: 65 lines, one pure function per dependency and one per workspace, no options and no unused code"
+speed = "pass: one cargo metadata call and one pass over direct dependencies of workspace members; no speed claim made"
+docs = "pass: compiler.md section 1 says CI checks the order, which is now true because ci.yml runs check_all.py; no user-visible behaviour, so no changelog entry needed"
+honest = "pass: diff of tools/ only adds a gate and tests; gates.lock changes only three hashes and appends the relock reason; checklist box 0.7 is still open"
+
+[[findings]]
+level = "minor"
+text = "No test covers main(): replacing 'return int(bool(problems))' with 'return 0' in tools/check_deps.py leaves all 12 tool tests passing, so the gate could stop failing unnoticed by tests (gates.lock would still show the edit). Add a test that runs main() with a faked subprocess result."
+open = true
+
+[[findings]]
+level = "minor"
+text = "A dependency is trusted by name only. A path, git or registry crate outside the workspace called ice_rt, ice_base, object, rayon, ... passes. Reproduce: workspace exclude=['ven'], ven/rt is a package named ice_rt, add ice_rt={path='../../ven/rt'} to ice_cli, cargo generate-lockfile --offline, check_deps.py exits 0. Names in ORDER should have to be workspace members."
+open = true
+
+[[findings]]
+level = "minor"
+text = "With cargo not on PATH, python tools/check_deps.py prints a Python traceback ending in FileNotFoundError instead of a short message. It still exits non-zero, so nothing passes by mistake."
+open = true
