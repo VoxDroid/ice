@@ -94,15 +94,19 @@ def check_phase_findings(gate: str, reviews: dict[str, dict]) -> list[str]:
 
 
 def changed_after_review(commit: str, number: str) -> list[str]:
-    """Files that changed between the reviewed commit and the first commit after it that ticks the box (or now)."""
+    """Files that changed between the reviewed commit and the tick that counts now.
+
+    That is the last commit in which the box went from open to ticked. If there is none, it is the working tree.
+    So a box that was opened again needs a new review.
+    """
     def git(*arguments: str) -> list[str]:
         result = subprocess.run(["git", *arguments], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True)
         return result.stdout.split("\n")[:-1]
-    end = []
+    end, ticked = [], False
     for later in git("rev-list", "--reverse", f"{commit}..HEAD", "--", "CHECKLIST.md"):
-        if (True, number) in {(done, n) for done, n, _ in read_items("\n".join(git("show", f"{later}:CHECKLIST.md")))}:
-            end = [later]
-            break
+        before, ticked = ticked, (True, number) in {
+            (done, n) for done, n, _ in read_items("\n".join(git("show", f"{later}:CHECKLIST.md")))}
+        end = (end if before else [later]) if ticked else []
     # Without --no-renames, a file moved to docs/reviews/ would hide that it is gone from its old place.
     names = git("diff", "--name-only", "--no-renames", commit, *end)
     names += [] if end else git("ls-files", "--others", "--exclude-standard")

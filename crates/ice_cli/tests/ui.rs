@@ -58,6 +58,11 @@ fn files_below(folder: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Whether an exit code is one that `ice` gives on purpose. A crash has none, or a strange one.
+fn ended_normally(code: Option<i32>) -> bool {
+    code.is_some_and(|code| (0..=2).contains(&code))
+}
+
 /// Makes the output the same on every system and in every folder.
 fn normalise(output: &[u8], folder: &Path) -> String {
     let mut text = String::from_utf8_lossy(output).replace("\r\n", "\n");
@@ -141,8 +146,7 @@ fn snapshots_match() {
     let run = |args: &[String], folder: &Path| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ice"));
         let output = command.args(args).current_dir(folder).output().expect("ice starts");
-        let known = output.status.code().is_some_and(|code| code <= 2);
-        assert!(known, "ice {args:?} ended with {}", output.status);
+        assert!(ended_normally(output.status.code()), "ice {args:?} ended with {}", output.status);
         output.stderr
     };
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/ui");
@@ -264,4 +268,12 @@ fn paths_in_the_folder_use_slashes() {
     let path = folder.0.join("a").join("b.icy");
     let output = format!("at {} \\n and {}", path.display(), path.display());
     assert_eq!(normalise(output.as_bytes(), &folder.0), "at $DIR/a/b.icy \\n and $DIR/a/b.icy");
+}
+
+#[test]
+fn a_crash_is_not_a_normal_end() {
+    assert!([0, 1, 2].iter().all(|&code| ended_normally(Some(code))));
+    assert!(
+        [None, Some(-1_073_740_791), Some(101), Some(3)].iter().all(|&code| !ended_normally(code))
+    );
 }

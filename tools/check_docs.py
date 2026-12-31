@@ -28,7 +28,8 @@ REJECTED = [
      "a heading starts with # and a space, does not end with #, and is plain ASCII without HTML or _emphasis_"),
 ]
 UNDERLINE = re.compile(r"^\s*(=+|-+)\s*$")
-ESCAPE = re.compile(r"\\[`\[\]]")
+ESCAPE = re.compile(r"(?<!\\)(?:\\\\)*\\`")  # an odd number of backslashes before a backtick
+ESCAPED_BRACKET = re.compile(r"\\[\[\]]")
 CODE = re.compile(r"(?<![0-9A-Za-z])[EW]\d{4}(?![0-9A-Za-z])")
 CODE_TABLES = {"docs/implementation/reference.md": r"^## 2\. .*?(?=^## |\Z)", "docs/spec/memory.md": r"^## 11\. .*?(?=^## |\Z)",
                "docs/as-built.md": r".*"}
@@ -51,7 +52,7 @@ def read_lines(text: str) -> tuple[list[str], list[tuple[int, str]]]:
             fence, opened = found.group(1), number
             lines.append("")
             continue
-        if ESCAPE.search(INLINE_CODE.sub("", line)) or ESCAPE.search(line.split("`")[0] + "`" * ("`" in line)):
+        if ESCAPE.search(line) or ESCAPED_BRACKET.search(INLINE_CODE.sub("", line)):
             problems.append((number, "do not escape backticks and brackets, use inline code"))
         shown = INLINE_CODE.sub(lambda match: " " * len(match.group()), line)
         rest = LINK.sub("] ", shown)  # so that [text](target): more is not taken for a definition
@@ -89,11 +90,11 @@ def check_document(name: str, texts: dict[str, str], known: set[str], ids: dict[
                 continue
             path, _, anchor = link.partition("#")
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), path)) if path else name
-            if target not in known or path.startswith("/"):
+            if target not in known or path.startswith("/") or path.endswith("/") and target in texts:
                 problems.append((number, f"{link} does not exist"))
             elif anchor and anchor not in anchors(texts.get(target, "")):
                 problems.append((number, f"{target} has no heading for #{anchor}"))
-        for found in re.findall(r"\b([ED])([1-9]\d{0,2})\b", LINK.sub("", line)):
+        for found in re.findall(r"(?<![0-9A-Za-z])([ED])([1-9]\d{0,2})(?![0-9A-Za-z])", LINK.sub("", line)):
             if "".join(found) not in ids[found[0]]:
                 problems.append((number, f"{''.join(found)} is not in {ID_TABLES[found[0]]}"))
     return [f"{name}:{number}: {text}" for number, text in sorted(problems)]

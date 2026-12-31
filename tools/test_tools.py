@@ -98,6 +98,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(changed({**verdict, **tick}), [])
         self.assertEqual(changed({**verdict, **tick}, {"code.py": "next item"}), [])
         self.assertEqual(changed(verdict, {"code.py": "other"}, tick), ["code.py"])
+        opened = {"CHECKLIST.md": "- [ ] 1.1 A\n"}
+        self.assertEqual(changed({**verdict, **tick}, opened, {"code.py": "other"}, tick), ["code.py"])
+        self.assertEqual(changed({**verdict, **tick}, opened, {"code.py": "other"}), ["code.py"])
         self.assertEqual(changed(verdict, {"code.py": "other"}), ["code.py"])
         self.assertEqual(changed({"code.py": None, "docs/reviews/code.py": code}, {**verdict, **tick}), ["code.py"])
 
@@ -286,6 +289,7 @@ class DocumentTests(unittest.TestCase):
             ("````\n```\n", "1: this code fence is not closed"), ("Title\n---", "2: put an empty line before"),
             ("Title\n===", "2: put an empty line before"), ("## <b>x</b>", "1: a heading starts"), ("## _x_", "1: a heading starts"),
             ("a \\`[x](missing.md) (E99)\\` b", "1: do not escape"), ("[a\\]b]: missing.md", "1: do not escape"),
+            ("`c` a \\`[x](missing.md)\\` b", "1: do not escape"), ("_E99_", "1: E99 is not in"), ("[a](spec/memory.md/)", "1: spec/memory.md/ does"),
             ("[a\nb]: missing.md", "1: a [ has its ]"), ("b]: missing.md", "1: write links as [text](target), not"),
             ("[a\nb](spec/memory.md)", "1: a [ has its ]"), ("## Title ##", "1: a heading starts"), ("## A &#169;", "1: a heading"),
             ("## caf\u00e9", "1: a heading starts"), ("`x`\n---", "2: put an empty line"), ("Title\n---\t", "2: put an empty line"),
