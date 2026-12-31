@@ -1,0 +1,47 @@
+item = "1.3"
+commit = "e7903fee65223bf2996d927fbb718cb6f2fdeaba"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.3 to 1.5"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = 'lexer.rs: removed Otherwise from the continuation words; some_lines_continue_the_last_one failed (32 passed, 1 failed). Undone.'
+
+[[attacks]]
+tried = 'Time the release build on a valid one-line list of short texts, 64 KB to 5 MB, and the same with one text per line'
+result = 'One line: 64 KB 31 ms, 256 KB 0.49 s, 1 MB 7.6 s, 5 MB 175 s. One per line: 1 MB 0.12 s. Quadratic.'
+
+[[attacks]]
+tried = 'Newline rule and tokens: 140,000 damaged samples compared with lark plus insert_separators'
+result = 'No disagreement apart from programs with two separate causes (a lexer error and a syntax error).'
+
+[[attacks]]
+tried = 'Normal 5 MB file, 4 MB of comment lines before one token, and 5,242,880 bad characters in one file'
+result = '0.35 s, 54 ms and 1.4 s. No crash.'
+
+[criteria]
+complete = 'pass: all words and symbols of grammar.lark are kinds (test the_words_and_symbols_are_those_of_the_grammar), E0001 to E0006 and E0008 are reported; missing number values are a minor finding'
+spec = 'pass: lexer.rs compared with language.md section 2 and the edge table; 140,000 damaged samples compared with lark plus insert_separators showed no token or newline difference'
+wall = 'pass: the code is in lexer.rs and token.rs as the card names; no new word, symbol or error code'
+grounded = 'pass: traced E0003, E0004, E0006, the hidden range U+202A to U+2069 and the newline token list to reference.md, the card and language.md 2.3'
+tests = 'pass: the deliberate break was caught by some_lines_continue_the_last_one; escapes, numbers, quotes and the newline rule have tests'
+safety = 'n/a: the lexer cannot make an unsafe program acceptable, and there is no unsafe Rust'
+errors = 'pass: unclosed text, bad escapes and unknown characters give one coded error with a span; no crash in 140,000 programs'
+simple = 'pass: one small hand-written pass plus one pass for the newline rule, read in full'
+speed = 'fail: Lexer::quoted calls line_end(), which scans to the end of the line for every quote; a valid 5 MB one-line file takes 175 s'
+docs = 'pass: no user-visible command yet, so CHANGELOG.md and as-built.md need no entry'
+honest = 'pass: the commit only adds the 14 files of the new crate; no gate, test or checklist text changed'
+
+[[findings]]
+level = "major"
+text = 'Lexing is quadratic in line length (lexer.rs quoted() -> line_end()). Repro: const A: List[Str] = [ followed by "a", repeated 1,310,720 times and ] on one line (5 MB): 175 s in release; 1 MB takes 7.6 s.'
+open = true
+
+[[findings]]
+level = "minor"
+text = 'Card 1.3 says a literal value is worked out on request, but only text_value exists; there is nothing for Int or Float values. Item 2.2 (literals and their limits) may be the place; write that down.'
+open = true
+
+[[findings]]
+level = "minor"
+text = 'The card asks every token beside every other symbol; tests only pair symbols with symbols and skip pairs where a longer symbol fits.'
+open = true

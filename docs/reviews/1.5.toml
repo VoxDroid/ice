@@ -1,0 +1,60 @@
+item = "1.5"
+commit = "e7903fee65223bf2996d927fbb718cb6f2fdeaba"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.3 to 1.5"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = 'expressions.rs: swapped the ^ and & levels; tighter_operators_come_first failed. A wrong span on Binary nodes was caught by bad_code_is_explained. A wrong span on Arm nodes was NOT caught. All undone.'
+
+[[attacks]]
+tried = 'fn f() { (0 + 0 ... (250 times), 0) + 0 ... (250 times) } and the same without `, 0`'
+result = 'With `, 0` accepted with no error (depth 502); without it E0110. A 129,762 byte program built this way is accepted and dump() then overflows an 8 MiB stack.'
+
+[[attacks]]
+tried = 'Valid nested conditions: fn f() { if if ... a {} {} } and match match ... a { _ => 1 }, 5,000 deep'
+result = 'The parser overflows the stack (0xC00000FD) with an 8 MiB stack; no error is reported. 500 deep parses.'
+
+[[attacks]]
+tried = 'fn f() { a(1, 1, ..., 1) } with 256 arguments'
+result = 'lark accepts; parser gives E0111 too many arguments, a limit that reference.md does not list'
+
+[[attacks]]
+tried = 'Precedence, ranges, lambdas, modes and assignments: 140,000 damaged samples compared with lark plus insert_separators'
+result = 'No accept or reject difference apart from the cases above and two-cause programs'
+
+[[attacks]]
+tried = '255 legal nested ( ), calls or indexes on the 1 MiB default main stack of Windows'
+result = 'Stack overflow in release and debug; fine with 2 MiB and 8 MiB'
+
+[criteria]
+complete = 'pass: every statement and expression alternative is parsed, the skipped nodes are gone, E0104 and E0105 are reported'
+spec = 'fail: reference.md section 1 limits depth to 256 (E0110); deeper programs are accepted, and E0111 is used for arguments, which it does not list'
+wall = 'fail: a 255 limit on call and attribute arguments is not in the design (expressions.rs args)'
+grounded = 'fail: the 255 argument limit has no source; the operator table and E0104 and E0105 do trace to grammar.lark and reference.md'
+tests = 'fail: chains_and_brackets_in_code_have_a_limit misses depth inside a first list part and nested if or match conditions; Arm and Block spans are untested'
+safety = 'n/a: syntax only and no unsafe Rust'
+errors = 'fail: valid input of 5,000 nested if or match conditions crashes the parser instead of giving a message'
+simple = 'pass: one operator table with precedence climbing, one Bracket node, as compiler.md section 3 asks'
+speed = 'pass: 5 MB of ordinary code parses in 0.35 s in release'
+docs = 'pass: no user-visible command yet'
+honest = 'pass: no gate, snapshot or checklist text changed in the commit'
+
+[[findings]]
+level = "blocker"
+text = 'Stack overflow: if_expr/branch/cond and match_expr/subject recurse without deeper(). Repro: fn f() { + `if `x5000 + a + ` {}`x5000 + }, or `match `x5000 + a + ` { _ => 1 }`x5000. `if `x100000 alone also crashes.'
+open = true
+
+[[findings]]
+level = "blocker"
+text = 'The depth limit can be bypassed: self.deepest keeps only the LAST entry of a tuple, list, call or index, and drops the left side of a range. Repro, with C standing for `+ 0` written 250 times: fn f() { (0 C, 0) C } and fn f() { x((0 C..0) C) } are accepted at depth above 500. Nested, the tree gets about 32,000 deep and dump() overflows an 8 MiB stack.'
+open = true
+
+[[findings]]
+level = "minor"
+text = '256 call or attribute arguments give E0111 (expressions.rs args, MAX_PARTS). reference.md lists only parameters, fields and tuple parts.'
+open = true
+
+[[findings]]
+level = "minor"
+text = 'Legal nesting of 255 overflows a 1 MiB stack. Whoever calls the parser from ice (item 1.6) must give it 8 MiB, or the recursion must be made lighter.'
+open = true
