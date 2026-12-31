@@ -4,8 +4,8 @@ You are building Ice, a memory-safe systems language. The design is finished. Yo
 
 ## Start of every session
 
-1. Read this file, then the first unticked item in `CHECKLIST.md`.
-2. Read only the documents that item needs. [docs/MASTER.md](docs/MASTER.md) has the map.
+1. Read this file, then [no-guessing.md](docs/implementation/no-guessing.md). It matters more than anything you remember.
+2. Run `python tools/next_task.py`. It prints the next item and its card. Read what the card names under **Read**.
 3. Run `python tools/check_all.py`. If it fails before you change anything, fix that first.
 
 First time on a machine: install Python 3.11 or newer and Rust with `rustup`, then run the commands below. On Windows, clone into a short path such as `C:\dev\ice`, because the linker fails on very long paths.
@@ -23,7 +23,7 @@ python -m pip install lark
 3. Write the smallest code that passes.
 4. Run `python tools/check_all.py` until it passes.
 5. Commit with the box still open. Message: `3.8: track initialised places`.
-6. Start a **fresh reviewer** with the prompt in [acceptance.md](docs/implementation/acceptance.md). You may not review your own work.
+6. Start a **fresh reviewer** with the prompt that `python tools/next_task.py --review` prints. The rules are in [acceptance.md](docs/implementation/acceptance.md). You may not review your own work.
 7. If it rejects, fix every finding, commit, and start a new reviewer.
 8. If it accepts, commit `docs/reviews/3.8.toml` together with the ticked box. Message: `3.8: accepted`.
 9. Push, and go on to the next item. Do not stop to ask whether to continue.
@@ -36,6 +36,7 @@ If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`
 
 - **Coverage stays at 100%** for lines, regions, functions and branches, with no exclusions. Never weaken a gate, skip a test or edit a snapshot just to get green.
 - **Never tick a box without an accepted verdict.** `tools/check_reviews.py` blocks it. If something is partly done, leave it open and write what is missing under it.
+- **Never guess.** Every name, number, format and claim comes from a file, a tool's output or a source you opened in this session.
 - **Never invent a number.** Benchmarks come from the runner. Facts come from `docs/evidence.md` with a source.
 - **Safety before speed.** If you are unsure whether a program is safe, the compiler rejects it.
 - **`unsafe` Rust lives only in `ice_rt`**, and each use has a `// SAFETY:` comment.
@@ -45,7 +46,7 @@ If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`
 
 ## When the design is unclear or wrong
 
-The order of authority is `docs/spec/grammar.lark` for syntax, `docs/spec/memory.md` for safety, `docs/spec/language.md` for everything else, then `docs/implementation/`, then `docs/MASTER.md`.
+The order of authority is `docs/spec/grammar.lark` for syntax, `docs/spec/memory.md` for safety, `docs/spec/std.md` for library names, `docs/spec/language.md` for everything else about the language, `docs/implementation/reference.md` for formats and codes, then the other files in `docs/implementation/`, the task cards, and `docs/MASTER.md`.
 
 - **A gap or small conflict:** choose the option that best fits the principles in MASTER.md section 3, add an entry to `docs/decisions.md`, update the spec, and continue.
 - **A hole in memory safety:** stop feature work. Add a failing test, fix the rule by rejecting more programs, and record it.
@@ -63,6 +64,16 @@ The order of authority is `docs/spec/grammar.lark` for syntax, `docs/spec/memory
 | Close a phase | Auditor | [acceptance.md](docs/implementation/acceptance.md), "Phase audit" |
 
 If your tool cannot start another agent, end your session after step 5 and write the ready-made reviewer prompt as your last message.
+
+## If you are a smaller model
+
+You can do good work here. Keep to these limits:
+
+- Do one item, or one part of an item, per session. Split it into sub-items first if the card has more than three separate results.
+- Keep changes under about 200 lines before you run the tests and commit.
+- Copy the structure of finished code next to yours.
+- Do not take 3.8 to 3.15, 5.3 to 5.6, 6.3, 6.6 or 8.3 to 8.5 if a stronger model is available. If none is, take them in smaller steps with two reviewers instead of one.
+- When you are lost, stop and run `python tools/next_task.py` again.
 
 ## Style
 

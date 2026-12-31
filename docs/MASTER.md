@@ -7,6 +7,9 @@ This is the whole project in one file: what Ice is, why it should exist, how it 
 | To | Read |
 |---|---|
 | Build Ice (AI agents start here) | [AGENTS.md](../AGENTS.md), then [CHECKLIST.md](../CHECKLIST.md) |
+| Know what to do next | `python tools/next_task.py`, or [tasks/](tasks/README.md) |
+| Avoid guessing | [implementation/no-guessing.md](implementation/no-guessing.md), [implementation/reference.md](implementation/reference.md) |
+| Look up a library name | [spec/std.md](spec/std.md) |
 | Learn the language | [spec/language.md](spec/language.md), [spec/grammar.lark](spec/grammar.lark) |
 | Understand memory safety | [spec/memory.md](spec/memory.md) |
 | Write the compiler | [implementation/compiler.md](implementation/compiler.md) |

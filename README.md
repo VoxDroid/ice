@@ -49,7 +49,8 @@ Speed goals against Rust, C, Go, Izel and Blood are [written as targets](docs/MA
 |---|---|
 | [Master document](docs/MASTER.md) | The whole project in one file |
 | [Checklist](CHECKLIST.md) | Every step to 1.0 |
-| [Agent guide](AGENTS.md) | How an AI agent works through the checklist |
+| [Agent guide](AGENTS.md), [task cards](docs/tasks/README.md), [no guessing](docs/implementation/no-guessing.md) | How an AI agent works through the checklist |
+| [Exact reference](docs/implementation/reference.md), [standard library](docs/spec/std.md) | Formats, layouts, error codes, limits, names |
 | [Language](docs/spec/language.md), [memory model](docs/spec/memory.md), [grammar](docs/spec/grammar.lark) | The specification |
 | [Compiler](docs/implementation/compiler.md), [quality](docs/implementation/quality.md), [acceptance](docs/implementation/acceptance.md) | How it is built, tested and accepted |
 | [Decisions](docs/decisions.md), [evidence](docs/evidence.md) | Why, with sources |

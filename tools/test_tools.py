@@ -3,6 +3,8 @@ import copy
 import unittest
 
 import check_reviews as reviews
+import check_tasks
+import next_task
 
 GOOD = {
     "item": "1.3", "commit": "0" * 40, "builder": "model a, session 1", "reviewer": "model b, session 2",
@@ -49,6 +51,18 @@ class ReviewTests(unittest.TestCase):
     def test_a_made_up_commit_is_rejected(self):
         for commit in ("", "HEAD", "0" * 40):
             self.assertFalse(reviews.commit_is_known(commit))
+
+
+class CardTests(unittest.TestCase):
+    CARD = "**Read** a **Files** b **Do** c **Test** d **Traps** e"
+
+    def test_cards_are_split_by_number(self):
+        cards = next_task.read_cards(f"# Phase\n\n### 1.1\n{self.CARD}\n\n### 1.10\nshort\n")
+        self.assertEqual(cards, {"1.1": self.CARD, "1.10": "short"})
+
+    def test_missing_incomplete_and_leftover_cards_are_found(self):
+        self.assertEqual(check_tasks.find_problems(["1.1", "1.1.1"], {"1.1": self.CARD}), [])
+        self.assertEqual(len(check_tasks.find_problems(["1.1", "1.2"], {"1.1": "**Read** a", "1.3": self.CARD})), 3)
 
 
 if __name__ == "__main__":

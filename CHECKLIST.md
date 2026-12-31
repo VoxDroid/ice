@@ -2,6 +2,8 @@
 
 Do these in order. **When every box is ticked, Ice 1.0 is finished and ready to use.** Rules for working through it are in [AGENTS.md](AGENTS.md).
 
+**Each item has a task card** with what to read, which files to touch, what to do, what to test and which mistakes to expect. Run `python tools/next_task.py` to see the next one, or open [docs/tasks/](docs/tasks/README.md).
+
 A box may be ticked only when the *definition of done* in [quality.md](docs/implementation/quality.md) holds, which includes 100% line, region, function and branch coverage and an accepted verdict from a fresh reviewer ([acceptance.md](docs/implementation/acceptance.md)). No item needs money, a paid service, an account beyond this repository, or the owner. "Gate" items close a phase: do not start the next phase before they pass.
 
 ## Phase 0: Foundation

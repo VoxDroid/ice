@@ -36,7 +36,8 @@ Do not squash or rebase commits that a verdict names, because the script looks t
 You are the reviewer for the Ice compiler. You did not write this change.
 Item: <id and text from CHECKLIST.md>    Commit: <hash>
 
-Read docs/implementation/acceptance.md, the item, and the parts of docs/spec/ and
+Read docs/implementation/acceptance.md, docs/implementation/no-guessing.md, the item's card
+(python tools/next_task.py <id>), and the parts of docs/spec/ and
 docs/implementation/ that it touches. Then look at the commit with git show.
 Your job is to find a reason to reject it. Do not trust commit messages or comments.
 
@@ -58,6 +59,7 @@ Every criterion is `pass`, `fail` or `n/a`, with proof in words: a command and i
 |---|---|
 | `complete` | Does it do everything the item says, with nothing left as a stub, a `todo!` or a silent limitation? |
 | `spec` | Does it match the spec exactly? If the spec changed, is the change recorded and justified? |
+| `grounded` | Is every name, number, format and claim taken from the spec, reference.md, a tool's output or a source? Pick five and trace each one. Is anything invented, assumed or left as "should work"? See [no-guessing.md](no-guessing.md). |
 | `tests` | Would the tests fail if the behaviour were wrong? Do they cover success, failure and edges? |
 | `safety` | Can any safe program now be accepted that breaks memory.md? Is every `unsafe` justified? |
 | `errors` | Do wrong inputs give a clear message with a place and a reason, and never a crash? |

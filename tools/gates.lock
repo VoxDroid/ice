@@ -1,13 +1,16 @@
 {
  "files": {
-  "tools/check_all.py": "89154821937d38fa9128cf5f807f6024c6ec53dd15049488bd7413bf6883fc68",
+  "tools/check_all.py": "2904773034c6e222978110a4a24684bcc1eeb9b416b838d6383765c56964483e",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_grammar.py": "306661c481497722449a73e32bbb5e4cb72745a82d24fc575a1ab1a347bd8491",
-  "tools/check_reviews.py": "6be57e4814bcb546ec4cfcc898b2c394620932fd8619b783d6378e6c3b71390c",
+  "tools/check_reviews.py": "cdfa76dbdcfe134d5c4822dd04b492f15116d265ad3fe550357786da8e5e3953",
+  "tools/check_tasks.py": "d78be4930c67d7a599d83e0973556763beb66fbe6bda340c384f04c62ce1e371",
+  "tools/next_task.py": "ca7664635801a80d8228425122a5f6249f556892509a536fc2c008fc420ff789",
+  "docs/implementation/no-guessing.md": "ad50cba2d6baae7157d2f0ec1a5890d9d36c323ed11b64e00ff51db6a66b6e4a",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
-  "AGENTS.md": "8f61e86941e577a3d1be375cd86a4cd694c6552d5dcea58103679e1f1f2fdf6d",
-  "docs/implementation/acceptance.md": "a3897e517d5e94b0f392b4fe288483fd832b30968a40d516900dcce294105f8c",
-  "docs/reviews/TEMPLATE.toml": "3ecc39ff4bf4fca272ca66f80dd7a5d5e88a3b4cf1cedb087d190bfb480d3360"
+  "AGENTS.md": "0e1fb142c4e67f798d84cd9ae91e136fa2a9f24e10b130154fa694c77c271492",
+  "docs/implementation/acceptance.md": "2f86b883536cf5af59ec014418cbe3a1c6db0b1912a722be021033c7fc0964d9",
+  "docs/reviews/TEMPLATE.toml": "fec0a4e3490bfd21370dfe541572662f15d479d8f7a5ad6b41fc62b137935e37"
  },
  "items": {
   "0.1": "49c1632f6b638daf76b0807d2978b4f71362b0db60524032aa69f7b661f8c0a6",
@@ -143,6 +146,7 @@
   "9.9": "2ce98bbfbf3ea95819426205d5cbe78e8f732f7544f21936cb8427bb90713ec2"
  },
  "reasons": [
-  "first version of the gates"
+  "first version of the gates",
+  "added task card check, no-guessing rules and the grounded criterion"
  ]
 }
