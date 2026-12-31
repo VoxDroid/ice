@@ -1,36 +1,41 @@
 item = "0.9"
-commit = "b705fb115ab466056e748c0601d159d073556f73"
+commit = "52f4e9a8d4d9ec16f369c194731588a274251874"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, fifth fresh reviewer"
+reviewer = "Sonnet 5.6, sixth fresh reviewer"
 verdict = "accept"
 gates_passed = true
-broke_on_purpose = "Made the leftover .stderr check never fire (every_mistake_is_reported failed) and stopped normalising the expected file (matching_output_passes failed). Both restored."
+broke_on_purpose = '''One at a time: ice panics for melt (snapshots_match failed), the CI refusal disabled (two tests failed), every expected file accepted as equal (every_mistake_is_reported failed). All restored.'''
 
 [[attacks]]
-tried = "ICE_UPDATE=1 with a new cli/new.args; then CI=1 ICE_UPDATE=1; then check_all.py with ICE_UPDATE=1"
-result = "new.stderr was written with the two error lines; the CI run failed with 'must not be set in CI' and wrote nothing; check_all refused with exit 2"
+tried = '''Removed tests/ui/cli and ran the ui test'''
+result = '''Failed with 'no test ran''''
 
 [[attacks]]
-tried = "Added 'tests/ui/a b/sp ace.icy' with CRLF text and a CRLF .stderr"
-result = "snapshots_match passed: ice check ran on the file and line ends were normalised"
+tried = '''Added cli/u.args and u.stderr with CRLF and a non-ASCII argument'''
+result = '''Matched: line ends are normalised'''
 
 [[attacks]]
-tried = "Added cli/Up.ARGS and cli/x.stderr without a test"
-result = "Both reported: 'unknown kind of file' and 'no test belongs to this file'"
+tried = '''ICE_UPDATE=1 with a leftover .stderr and a new .args; ICE_UPDATE=true with a new .args; CI= (empty) with ICE_UPDATE=1'''
+result = '''Leftover reported and new file written; 'true' writes nothing and reports the missing file; empty CI is refused and nothing written'''
 
 [[attacks]]
-tried = "Added cli/bom.args that starts with a byte order mark"
-result = "Reported as different, with the invisible character in the actual output; nothing passed wrongly"
+tried = '''Added cli/.x.args without a .stderr'''
+result = '''Skipped silently; the test still passed'''
 
 [criteria]
-complete = "pass: runs ice check for .icy and ice melt via .args, ICE_UPDATE writes, CRLF and $DIR replaced, leftovers are errors"
-spec = "pass: matches card 0.9 and the snapshot row of quality.md section 2"
-wall = "pass: b705fb1 and earlier 0.9 work changed only ui.rs and tests/ui, the files the card names"
-grounded = "pass: traced ICE_UPDATE, CI, $DIR, ice check, NAME.args and ice melt to the 0.9 card"
-tests = "pass: match, difference, missing and leftover are tested; two deliberate breaks were each caught"
-safety = "n/a: test runner only, no compiler or runtime code"
-errors = "pass: each bad case added was reported with its file name"
-simple = "pass: read ui.rs; small functions, no dead code or unused option seen"
-speed = "pass: the ten ui tests finished in 0.02s and no speed claim is made"
-docs = "pass: the module comment in ui.rs matches what the update run did"
-honest = "pass: check_all passed with 100% coverage; no snapshot or assertion was weakened"
+complete = '''pass: .icy runs ice check, .args runs ice, ICE_UPDATE=1 writes, CRLF and $DIR replaced, leftovers are errors'''
+spec = '''pass: matches card 0.9 and the snapshot row of quality.md section 2'''
+wall = '''pass: the work of 0.9 is in ui.rs and tests/ui, the files the card names'''
+grounded = '''pass: traced ICE_UPDATE, CI, $DIR, ice check, NAME.args and ice melt to the 0.9 card'''
+tests = '''pass: match, difference, missing and leftover are tested; three deliberate breaks were caught'''
+safety = '''n/a: test runner only, no compiler or runtime code'''
+errors = '''pass: each bad case was reported with its file name and reason'''
+simple = '''pass: read ui.rs; small functions, no dead code or unused option seen'''
+speed = '''pass: the ten ui tests finished in 0.02s and no speed claim is made'''
+docs = '''pass: the module comment of ui.rs matches the behaviour seen, including the update command'''
+honest = '''pass: check_all passed with 100% coverage; no snapshot or assertion was weakened'''
+
+[[findings]]
+level = "minor"
+text = '''A test whose name starts with a dot (tests/ui/.x.icy or .x.args) is skipped without a message.'''
+open = true

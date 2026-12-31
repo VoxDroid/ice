@@ -15,8 +15,8 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [x] 0.5 One command for all gates (`tools/check_all.py`), and CI that runs it
 - [x] 0.6 Acceptance process: reviewer rules, verdict files, and `tools/check_reviews.py` with tests
 - [x] 0.7 `tools/check_deps.py`: fails if a crate depends upward or on something not allowed in compiler.md section 1. Add it to `check_all.py`.
-- [ ] 0.8 `tools/check_docs.py`: fails on broken relative links, unknown evidence or decision IDs, and error codes that are not documented. Add it to `check_all.py`.
-- [ ] 0.9 Snapshot test runner for `tests/ui`, with an update flag
+- [x] 0.8 `tools/check_docs.py`: fails on broken relative links, unknown evidence or decision IDs, and error codes that are not documented. Add it to `check_all.py`.
+- [x] 0.9 Snapshot test runner for `tests/ui`, with an update flag
 - [ ] 0.10 **Gate:** `check_all.py` passes on a clean clone
 
 ## Phase 1: Syntax
