@@ -25,7 +25,7 @@ Version 0.1. This file defines what "memory safe" means in Ice and how the compi
 
 ## 3. M2: no overlap during a call
 
-For each call, take every argument place. If one is passed `mut` or `take`, no other argument of that call may overlap it.
+For each call, take every argument place. If one is passed `mut` or `take`, no other argument of that call may overlap it. If a place starts at a view, or an argument is itself a returned view, compare its **sources** (section 5) instead, so two views of one list overlap.
 
 Two places **overlap** unless they are provably separate:
 
@@ -39,7 +39,7 @@ Two places **overlap** unless they are provably separate:
 
 Receivers count as arguments. So does everything a plain closure uses: a place it only reads counts as a read argument, and a place it changes counts as a `mut` argument. Passing `mut x` together with a closure that uses `x` is therefore `E0302`.
 
-All argument values are worked out first, from left to right. Only then are places borrowed. So `v.push(v.len())` is accepted, because `v.len()` is already a finished `Int`. For two elements of one list, use `swap(i, j)` or `split_at(i)`.
+**Order.** A call has two steps. First, every argument that is a value, and every index inside an argument place, is worked out from left to right. Then the places are bounds-checked, borrowed and moved, from left to right. So `v.push(v.len())` is accepted, and in `f(mut xs[0], wipe(mut xs))` the list is emptied first, after which `xs[0]` panics safely. Assignment works the same way: the right side first, then the place on the left. For two elements of one list, use `swap(i, j)` or `xs.split_at(i, |mut left, mut right| ...)`. It takes a closure because M3 does not allow returning two views.
 
 ## 4. M3: views don't escape
 
@@ -47,15 +47,21 @@ Views come from arguments, `let v = view place`, `let m = mut view place`, `for`
 
 A view must not be stored in a struct field, enum, tuple, collection, `take` closure, `ice` value or task. It can be returned only if every place it may point to is a parameter named after `from`. **`view T` is therefore not a type.** It appears only in `let` and return position, and this is why Ice has no lifetime parameters.
 
+**A plain closure follows the same rule.** It may be written only as an argument for a parameter that is not `take`. It cannot be put in a `let`, returned, stored or passed as `take`. A function that receives one may only call it or pass it on in the same way. So a `take f: fn()` parameter always holds a `take` closure or a named function.
+
+**Patterns.** `match`, `if let` and `let ... otherwise` move out of a value that is not a place, such as a call result. On a place or a view they create views of the parts, and the source is that place. Write `match take x` or `if let Some(y) = take x` to move the parts out of a variable. A plain `let` without `otherwise` always moves.
+
 Store positions instead: `Span(start, end)`, an index, or a `Key[T]`.
 
 ## 5. M4: views block their source
 
 Each view has a set of **sources**, worked out inside one function:
 
-- `view p` has the source `p`.
+- `view p` has the source `p`. If `p` starts at another view, it has that view's sources, so a view of a view still blocks the original owner.
 - A call returning `view T from a, b` has the sources of the arguments passed for `a` and `b`.
 - A call to an each function borrows **all** of its arguments, in their modes, until the loop ends, because the function is paused and still using them. This also holds for `each T` without a `from` list.
+- Inside a function that returns `each mut view`, `yield p` counts as a change to `p`, because the loop body may change it.
+- Creating a `mut view p`, or passing `mut p`, counts as a change to the sources of `p`.
 - A view chosen by `if` or `match` has the sources of every branch.
 
 From its creation to its last use:
@@ -64,6 +70,8 @@ From its creation to its last use:
 |---|---|---|
 | `view` | Yes | No |
 | `mut view` | No | No, except through this view |
+
+**`defer`.** A `defer` block is checked as if its code were written at every exit it runs at. On `return e`, `e` is worked out first, then `defer` blocks and drops run together in reverse order. A returned view stays in use until they have all finished.
 
 "Last use" follows control flow, not braces. A type whose drop runs code counts as used at the end of its scope.
 
@@ -75,7 +83,17 @@ From its creation to its last use:
 - A handle can be read like a `T`: fields, elements, methods and arguments that only read. Its views have the handle as their source.
 - `thaw h` gives back a liquid `T`. If `h` is the only handle, nothing is copied. Otherwise it makes a deep copy, so `T` must implement `Clone`.
 
-**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer or arena value. `Lock[T]` and `Atomic[T]` can be frozen. They are the only frozen things that change.
+**Freezable types.** `T` must not contain a `Files`, socket, task group, raw pointer arena value or closure. `Lock[T]` and `Atomic[T]` can be frozen. They are the only frozen things that change.
+
+**Bounds for generic code.** Bodies are checked once from their bounds, so these properties are bounds as well. The compiler works them out for every type, and nobody can implement them by hand outside `unsafe`.
+
+| Bound | Holds for | Needed by |
+|---|---|---|
+| `Freezable` | The types described above | `freeze`, and everything read from outside inside `par for` |
+| `Sendable` | Everything except raw pointers, arena values, task groups and types that contain them | Captures of a task closure |
+| `NoDrop` | Types whose drop does nothing, and collections in the same arena | Elements of an arena collection |
+
+`fn freeze_any[T](take x: T) -> ice T` is an error until it says `[T: Freezable]`.
 
 **No cycles.** A frozen value can only contain handles that existed before it was frozen, and it never changes. So handles cannot form a circle, and counting frees everything. The exception is a `Lock` that is given a handle to its own structure: this leaks, but it is still memory safe. The compiler warns when a type allows it.
 
@@ -88,9 +106,9 @@ tasks group {
 ```
 
 - The `tasks` block does not end until every task has ended. Tasks cannot outlive it.
-- A `take` closure sent to a task may hold only copies, moved values and `ice` handles, never views.
+- A `take` closure sent to a task may hold only `Sendable` values: copies, moved values and `ice` handles, never views (`E0310`).
 - If a task fails, the group asks the others to cancel, waits for them, and then fails with the first error.
-- `par for x in mut xs { ... }` gives each thread separate elements. The body can change `x`, can read places outside that nobody changes, and cannot write anything else.
+- `par for mut x in mut xs { ... }` gives each thread separate elements. It works only on `[T]`, `List`, `Array`, `Columns` and integer ranges, never on each functions, because only the built-in types guarantee that no element comes twice. The body can change `x`, can read outside places that are `Freezable` and that nobody changes, and cannot write anything else. A loop has `mut` on both the item and the collection, or on neither.
 - `Lock[T]` is used with a closure: `lock.with(|mut value| ...)`. The value cannot leave the closure because of M3.
 - Atomics use sequentially consistent order in 1.0.
 
@@ -99,8 +117,9 @@ tasks group {
 `arena a { }` opens a memory area that is freed at once when the block ends. Collections take it as a last type argument: `List[Node, a].new()`.
 
 - The name `a` is part of the type, and it does not exist outside the block. So no value whose type mentions `a` can leave, and nothing outside can hold one.
+- A `take` closure's type does not show what it holds. So it cannot capture a value whose type mentions an arena, or a generic `A: Memory` (`E0311`).
 - A function that works with any memory area is generic over it: `fn build[A: Memory](mut out: List[Node, A])`.
-- Arena values must not need a drop, or must own only memory from the same arena. So ending an arena never runs per-object code.
+- Elements must be `NoDrop`. So ending an arena never runs per-object code.
 
 `Pool[T]` stores values and gives out a `Key[T]`. A key is an index plus a generation number. Using a key after its value was removed gives `None`, never another value's data. A slot is retired when its generation number runs out.
 
@@ -125,7 +144,7 @@ This is an argument, not a proof. Fuzzing tests it. A mechanised proof is welcom
 3. *No data races.* A task holds only copies, values it owns, and frozen handles (M6). Frozen memory changes only through `Lock` and `Atomic` (M5).
 4. *Local checking is enough.* A signature states everything a caller must know: the mode of each parameter and the `from` list. The callee is checked against the same signature.
 
-**Weakest points, to test hardest:** moves in loops, conditional drops, views chosen by branches, views returned by generic methods, closures that borrow, `par for` disjointness, and evaluation order of receivers.
+**Weakest points, to test hardest:** moves in loops, conditional drops, views chosen by branches, views returned by generic methods, closures that borrow, `par for` disjointness, evaluation order of receivers, and every program in section 12.
 
 ## 11. Required errors
 
@@ -135,7 +154,7 @@ Each has a stable code, and the test suite must show each one firing and a simil
 |---|---|
 | `E0301` | Used after it was moved |
 | `E0302` | `mut` or `take` argument overlaps another argument |
-| `E0303` | Changed while a view is in use |
+| `E0303` | Changed while a view is in use, or read while a `mut view` is in use |
 | `E0304` | Moved while a view is in use |
 | `E0305` | View stored or captured where it can escape |
 | `E0306` | Returned view is not covered by `from` |
@@ -146,3 +165,46 @@ Each has a stable code, and the test suite must show each one firing and a simil
 | `E0311` | Value leaves its arena |
 | `E0312` | Missing `mut` or `take` at the call |
 | `E0313` | Changed something that is not `var` or `mut` |
+
+## 12. Attack programs
+
+A hostile review of the first draft found that its rules accepted these programs. The rules above now reject them, or make them stop safely. **Each one must become a test as soon as its features exist**, and new attacks are added here.
+
+```ice-part
+apply(mut xs, || xs.clear())            // E0302: the closure changes xs
+let f = || xs[0]                        // E0305: a plain closure cannot be stored
+for n in lengths(xs) { xs.clear() }     // E0303: xs is borrowed until the loop ends
+
+let first = view xs
+let second = view first[0]
+xs.clear()                              // E0303: second still has the source xs
+use_it(second)
+
+let a = mut view ys
+let b = mut view ys                     // E0303: a is still used below
+collide(mut a, mut b)
+
+par for mut x in mut twice(mut xs) { x += 1 }   // rejected: twice is an each function
+write_into(mut xs[0], wipe(mut xs))     // accepted, and panics safely on xs[0]
+```
+
+```ice
+fn escape() -> fn() -> Int {
+    arena a {
+        var xs = List[Int, a].new()
+        xs.push(42)
+        take || xs[0]                   // E0311: captures an arena value
+    }
+}
+
+fn dangling(mut xs: List[Int]) -> view Int from xs {
+    defer { xs.clear() }                // E0303: the returned view is still in use
+    return xs[0]
+}
+
+fn bad_yield(mut xs: List[List[Int]]) -> each mut view List[Int] from xs {
+    let old = view xs[0][0]
+    yield xs[0]                         // E0303: the loop body may change xs[0]
+    show(old)
+}
+```

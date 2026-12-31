@@ -93,8 +93,8 @@ One function at a time, using only the signatures of the functions it calls.
 1. **Initialised places.** Forward data flow over place paths. Each place is full, empty or maybe. Join of full and empty is maybe. Reports `E0301`, `E0307`. Turns maybe-drops into `drop_if` with a flag.
 2. **Liveness.** Backward data flow for each view local, giving its last uses.
 3. **Sources.** Forward data flow. Each view maps to a set of places. Join is union. Calls use the `from` list. Repeat until nothing changes.
-4. **Conflicts.** At each write, move or drop of a place, look for a live view whose sources overlap it. Reports `E0303`, `E0304`.
-5. **Calls.** Compare every `mut` and `take` argument with every other argument. Reports `E0302`.
+4. **Conflicts.** At each write, move, drop, `yield` or new `mut view` of a place, look for a live view whose sources overlap it. At each read or new `view`, look for a live `mut view` that overlaps it. Reports `E0303`, `E0304`.
+5. **Calls.** Compare the sources of every `mut` and `take` argument with those of every other argument, including what plain closures use. Reports `E0302`.
 6. **Escapes.** Check stores, captures and returns. Reports `E0305`, `E0306`, `E0310`, `E0311`.
 
 Place overlap follows the table in [memory.md](../spec/memory.md) section 3. When unsure, reject.
@@ -121,9 +121,10 @@ Only passes that LLVM cannot do as well, because they need facts from Ice. Leave
 | `mut` argument or `mut view` | `noalias`, `captures(none)` |
 | Read argument passed by address | `readonly`, `noalias`, `captures(none)`, unless the type contains `Lock` or `Atomic` |
 | Known size and alignment | `dereferenceable(n)`, `align` |
-| Load from frozen data without `Lock` | `!invariant.load`, only where the memory never changes while it can be read |
 | Checked arithmetic | `llvm.sadd.with.overflow` and similar, only where step 2 did not remove the check |
 | `Bool` and enum tags | `!range` |
+
+Do **not** emit `!invariant.load` for frozen data. `thaw` can reuse the same memory and then change it, which would break that promise.
 
 A view returned from an argument needs `captures(ret: ...)` instead of `captures(none)`. Read the LangRef of the pinned version before writing each one: a wrong attribute is a memory safety bug. Never emit `nsw`, `nuw` or `fast` unless Ice has proved it.
 

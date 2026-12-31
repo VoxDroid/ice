@@ -228,7 +228,7 @@ Not in 1.0: async I/O, user macros, garbage collection, exceptions, inheritance,
 Said plainly, so nobody mistakes the design for proof:
 
 - No part of Ice has been compiled or run. Only the grammar has been tested.
-- The memory rules have an informal argument, not a machine-checked proof.
+- The memory rules have an informal argument, not a machine-checked proof. One hostile review found ten gaps in the first draft. They are fixed, and more may exist.
 - All of P1 to P5 are untested.
 - `Columns[T]` was measured as a layout in Rust (E9), not as an Ice feature.
 - Izel and Blood were compared from their documentation. Neither was run for this comparison.

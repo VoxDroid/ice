@@ -72,7 +72,7 @@ stmt: "let" pattern (":" type)? "=" let_init
     | "while" expr block
     | "par"? "for" "mut"? pattern "in" "mut"? expr block
     | expr
-let_init: expr ("otherwise" block)?          // block must leave the scope
+let_init: expr ("otherwise" block)? | "take" range_expr "otherwise" block          // block must leave the scope
         | "view" expr
         | "mut" "view" expr
 ASSIGN_OP: "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
@@ -121,8 +121,9 @@ barg: expr | or_expr ".." | ".." or_expr | ".." | "ice" type | fn_type
         | "loop" block | "unsafe" block | "do" block
         | "arena" NAME block | "tasks" NAME block
 if_expr: "if" cond block ("else" (if_expr | block))?
-cond: expr | "let" pattern "=" expr
-match_expr: "match" expr "{" match_arm (_fsep match_arm)* _fsep? "}"
+cond: expr | "let" pattern "=" subject
+subject: expr | "take" range_expr            // views the parts of a place, or moves them out with "take"
+match_expr: "match" subject "{" match_arm (_fsep match_arm)* _fsep? "}"
 match_arm: pattern ("if" expr)? "=>" (expr | block | jump)
 jump: "return" expr? | "fail" expr | "break" | "continue"
 

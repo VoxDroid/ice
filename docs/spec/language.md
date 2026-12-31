@@ -107,7 +107,7 @@ fn longer(a: Str, b: Str) -> view Str from a, b { if a.len() >= b.len() { a } el
 - `-> maybe view T from a` is for lookups that may find nothing. The body gives `Some(place)` or `None`. The caller can only test it, `match` it, use `otherwise`, or call `.clone()` to get an `Option[T]`.
 - `-> mut view T from a` lends a place to change: `counts.at_or_default(take key) += 1`. A library must not return an object that holds a view, such as the "entry" or "iterator" objects of other languages.
 - `-> each T` and `-> each view T from a` are **each functions**. They `yield` items to a `for` loop, and can only be called in the head of one.
-- Arguments are evaluated left to right. Parameters may have constant defaults, and callers may name arguments.
+- Arguments are evaluated left to right, and places are borrowed after that. See [memory.md](memory.md), section 3. Parameters may have constant defaults, and callers may name arguments.
 - `const fn` can run at compile time. It cannot use capabilities, `unsafe` or tasks. It stops with an error after a step limit.
 
 ```ice
@@ -118,7 +118,7 @@ fn evens(items: [Int]) -> each view Int from items {
 }
 ```
 
-**Closures** are `|x| x + 1`. A plain closure borrows what it uses, so it can only be passed down into a call. `take || ...` takes what it uses, so it can be stored or sent to a task.
+**Closures** are `|x| x + 1`. A plain closure borrows what it uses, so it can only be written as an argument and called or passed on by the function that receives it. `take || ...` takes what it uses, so it can be stored or sent to a task.
 
 ## 6. Statements and expressions
 
@@ -133,6 +133,11 @@ let size = match shape {
     Nothing => "none"
 }
 
+let name = match take user {
+    Member(name: n, since: _) => n
+    Guest => "guest"
+}
+
 for item in items { show(item) }
 for mut item in mut items { item.count += 1 }
 for i in 0..10 { step(i) }
@@ -140,9 +145,10 @@ for i in 0..10 { step(i) }
 
 - `for x in e` calls `e.each()`, and `for mut x in mut e` calls `e.each_mut()`, unless `e` is itself a call to an each function. The loop body is compiled into the each function as a borrowed closure, so no iterator object exists and nothing has to store a view. `break`, `return` and `fail` in the body end the each function and drop its variables.
 - `match` must cover every case. A missing case is an error that lists it.
+- Matching on a variable views its parts. `match take x` moves them out.
 - `if`, `match`, `loop`, `do`, `arena` and `tasks` are expressions.
 - Conditions must be `Bool`.
-- `defer { ... }` runs when the scope ends, newest first, including after `fail`. It does not run after a panic.
+- `defer { ... }` runs when the scope ends, together with drops, newest first, including after `fail`. `return e` works out `e` before that. It does not run after a panic.
 - `par for` runs its body on several threads. See [memory.md](memory.md), section 7.
 
 **Operators**, loosest first: `..`, `or`, `and`, `not`, comparisons, `|`, `^`, `&`, shifts, `+ -`, `* / %`, prefix, postfix. Comparisons do not chain, so this is rejected:

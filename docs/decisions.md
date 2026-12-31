@@ -26,3 +26,4 @@ Each entry is settled. To change one, add a new entry that names the old one and
 | D20 | The grammar is LALR(1) with no conflicts, checked in CI. | Proof that no program parses two ways, and simpler tools. | `let ... else` became `let ... otherwise` | Never |
 | D21 | Coverage must be 100% for lines, branches, regions and functions, with no exclusions. | Owner's requirement. | Time, and some defensive code | Owner only |
 | D22 | Everything needed to build, test and release is free. | Owner's requirement. | Code signing certificates, hosted services, custom domains | Owner only |
+| D23 | Freezing, sending and arena storage are compiler-derived bounds: `Freezable`, `Sendable`, `NoDrop`. Plain closures obey the view rules. | An independent attack on the first draft showed that ten rules were missing or too weak. See memory.md section 12. | A few more words in generic signatures | A mechanised proof shows a rule is not needed |
