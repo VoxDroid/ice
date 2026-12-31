@@ -1,4 +1,5 @@
 """Run every quality gate. This must pass before each commit, and CI runs the same thing."""
+import os
 import pathlib
 import subprocess
 import sys
@@ -20,6 +21,9 @@ GATES = [
 
 
 def main() -> int:
+    if "ICE_UPDATE" in os.environ:  # it would rewrite the expected files, so no test could fail
+        print("ICE_UPDATE is set. Remove it before running the gates.")
+        return 2
     failed = []
     for name, command in GATES:
         print(f"== {name}", flush=True)

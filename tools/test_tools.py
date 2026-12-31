@@ -188,42 +188,66 @@ class DocumentTests(unittest.TestCase):
     FILES = {
         "docs/evidence.md": "| E1 | fact |\n",
         "docs/decisions.md": "| D1 | choice |\n",
-        "docs/implementation/reference.md": "| `E0001` | text |\n",
-        "docs/spec/memory.md": "# Memory: `mut` & more\n\n## Same\n\n## Same\n\n| `E0301` | moved |\n",
-        "docs/empty/file.txt": "",
+        "docs/implementation/reference.md": "## 2. Codes\n| `E0001` | text |\n",
+        "docs/spec/memory.md": "# Memory: `mut` & more\n\n## Same\n\n## Same\n\n## 11. Errors\n| `E0301` | moved |\n",
+        "docs/spec/odd.md": "   # In three\n\n> ## In a quote\n\nUnder\n---\n\n## _Emph_ a_b_c\n\n<a id=\"own\"></a>\n"
+                            "<!--\n# Hidden\n-->\n~~~\n# Fenced\n~~~\n",
+        "docs/a b.md": "", "docs/f(1).md": "", "docs/empty/file.txt": "",
     }
 
     def problems(self, text, name="docs/page.md"):
-        with tempfile.TemporaryDirectory() as folder:
-            root = pathlib.Path(folder)
-            for path, content in {**self.FILES, name: text}.items():
-                (root / path).parent.mkdir(parents=True, exist_ok=True)
-                (root / path).write_text(content, encoding="utf-8")
-            return check_docs.find_problems(root, [name])
+        files = {path: content.encode() for path, content in self.FILES.items()}
+        return check_docs.find_problems({**files, name: text if isinstance(text, bytes) else text.encode()})
 
     def test_good_documents_pass(self):
         for text in [
-            "[a](spec/memory.md) [b](spec/memory.md#same-1) [c](empty) [d](#here)\n# Here\n",
-            "[a](spec/memory.md#memory-mut--more)", "[web](https://example.com/none) [mail](mailto:a@b.c)",
-            "`f[a](b)` and ``x ` [a](b)``\n\n```ice\nf[a](b) // E99\n```\n\n~~~\n[a](b)\n~~~\n",
-            "A fact (E1), a choice D1, codes E0001 and `E0301`. `E99` is code.",
+            "[a](spec/memory.md) [b](spec/memory.md#same-1) [c](empty) [d](#here) [e](../docs)\n# Here\n",
+            "[a](spec/memory.md#memory-mut--more)", "[w](https://example.com/none) [m](mailto:a@b.c) [n](//b.c/d)",
+            "[a](a%20b.md) [b](<a b.md>) [c](f(1).md) [d](spec/memory.md?plain=1 'T') [e](empty \"T\") [f](empty (T))",
+            "[a](spec/odd.md#in-three) [b](spec/odd.md#in-a-quote) [c](spec/odd.md#under) [d](spec/odd.md#own)",
+            "[a](spec/odd.md#emph-a_b_c)", "[x][r]\n\n[r]: spec/memory.md\n", "<img src='empty/file.txt'>",
+            "`f[a](b)` and ``x ` [a](b)`` over `two\n[a](b)` lines", "<!-- [a](b)\n\nE99 -->", "\\[a\\](b)",
+            "```ice\nf[a](b) // E99\n```\n", "- list\n\n  ~~~\n  [a](b)\n  ```\n  ~~~\n", "````\n```\n[a](b)\n````\n",
+            "A fact (E1), a choice D1, codes E0001 and `E0301`. `E99` is code.", "[a](spec/memory.md)\r\n(E1)\r\n",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(self.problems(text), [])
 
     def test_each_mistake_is_found_with_its_line(self):
         for text, reason in [
-            ("\n[a](missing.md)", "docs/page.md:2: missing.md does not exist"),
-            ("[a](/docs/spec/memory.md)", "docs/page.md:1: /docs/spec/memory.md does not exist"),
-            ("[a](spec/memory.md#same-2)", "docs/page.md:1: spec/memory.md has no heading for #same-2"),
-            ("# Here\n[a](#there)", "docs/page.md:2: docs/page.md has no heading for #there"),
-            ("```\ncode\n```\n(E2)", "docs/page.md:4: E2 is not in docs/evidence.md"),
-            ("see D12", "docs/page.md:1: D12 is not in docs/decisions.md"),
-            ("`E0002`", "docs/page.md:1: E0002 is not a documented code"),
-            ("W0001", "docs/page.md:1: W0001 is not a documented code"),
+            ("\n[a](missing.md)", "2: missing.md does not exist"),
+            ("[a](missing.md 'T')", "1: missing.md does not exist"),
+            ("[a](missing.md (T))", "1: missing.md does not exist"),
+            ("[a](<no such.md>)", "1: no such.md does not exist"),
+            ("[x][r]\n\n[r]: missing.md", "3: missing.md does not exist"),
+            ("<a class='b' href=\"missing.md\">x</a>", "1: missing.md does not exist"),
+            ("[a](Spec/Memory.md)", "1: Spec/Memory.md does not exist"),
+            ("[a](../../outside.md)", "1: ../../outside.md does not exist"),
+            ("[a](/docs/spec/memory.md)", "1: /docs/spec/memory.md does not exist"),
+            ("a ` tick\n\n[a](missing.md)\n\nmore ` tick", "3: missing.md does not exist"),
+            ("type \\` then [a](missing.md) then \\`", "1: missing.md does not exist"),
+            ("```a``` text\n[a](missing.md)", "2: missing.md does not exist"),
+            ("[a](spec#same)", "1: docs/spec has no heading for #same"),
+            ("[a](spec/memory.md#same-2)", "1: docs/spec/memory.md has no heading for #same-2"),
+            ("[a](spec/odd.md#hidden)", "1: docs/spec/odd.md has no heading for #hidden"),
+            ("[a](spec/odd.md#fenced)", "1: docs/spec/odd.md has no heading for #fenced"),
+            ("# Here\n[a](#there)", "2: docs/page.md has no heading for #there"),
+            ("text\n```\n[a](b)", "2: this code fence is not closed"),
+            ("```\ncode\n```\n(E2)", "4: E2 is not in docs/evidence.md"),
+            ("see D12", "1: D12 is not in docs/decisions.md"),
+            ("`E0002`", "1: E0002 is not a documented code"),
+            ("W0001", "1: W0001 is not a documented code"),
         ]:
             with self.subTest(text=text):
-                self.assertEqual(self.problems(text), [reason])
+                self.assertEqual(self.problems(text), [f"docs/page.md:{reason}"])
+
+    def test_a_code_counts_only_in_the_right_section(self):
+        text = "## 2. Codes\n| `E0001` | text |\n## 3. Other\n| `E0999` | no |\n"
+        name = "docs/implementation/reference.md"
+        self.assertEqual(self.problems(text, name), [f"{name}:4: E0999 is not a documented code"])
+
+    def test_text_that_is_not_utf_8_is_reported(self):
+        self.assertEqual(self.problems(b"\xff\xfe"), ["docs/page.md: is not valid UTF-8"])
 
     def test_codes_are_checked_in_source_and_tests_only(self):
         for name in ("crates/a/src/lib.rs", "tests/ui/a.stderr"):
