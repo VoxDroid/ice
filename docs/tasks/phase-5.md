@@ -24,7 +24,7 @@
 
 ### 5.5
 **Read** memory.md section 7. **Files** `ice_types/src/par.rs`, `ice_own`, `ice_rt/src/tasks.rs`.
-**Do** `par for` on the five allowed kinds, split into about 4 chunks per core. Outside reads must be `Freezable`. Items must be `Sendable` with `mut` and `Freezable` without.
+**Do** `par for` on the four allowed kinds, split into about 4 chunks per core. Outside reads must be `Freezable`. Items must be `Sendable` with `mut` and `Freezable` without.
 **Test** Sizes 0, 1, fewer than cores, 1 million. Attacks from memory.md section 12. `fail` in the body. **Traps** Results must be the same with any thread count. Adding to an outside variable is an error, and the help text shows how to do it with chunks.
 
 ### 5.6

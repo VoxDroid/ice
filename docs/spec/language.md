@@ -10,7 +10,7 @@ A **package** is a folder with an `ice.toml` and a `src/` folder. Each `.icy` fi
 - `use` looks first in the package itself, then for a package with the name of the first part: `std`, or one from `ice.toml`. `pub use` also makes the name available to others under this module.
 - Everything is private to its module unless marked `pub`. A field without `pub` can be read, written and named in `Point(x: ...)` or a pattern only inside its module.
 - Modules must not import each other in a circle. The compiler reports the whole circle.
-- What stands under "Always available" and "`std.compare`" in [std.md](std.md), `Show`, and the built-in types can be used without `use`. A definition or `use` of the same name hides them.
+- These can be used without `use`: the types `Bool`, `Char`, `Unit`, `Never`, `Str`, `Array`, all number types, and what stands under "Always available" and "`std.compare`" in [std.md](std.md). `List` and the other collections need `use std.collections...`. A definition or `use` of the same name hides them.
 
 ## 2. Text
 
@@ -80,8 +80,9 @@ let name = user
 
 - Sizes and indexes are `Int`. A negative index fails the same single check as one that is too large.
 - There are no silent conversions, except that a `Never` fits every type. `x.to[U8]()` stops the program if the value does not fit. `x.try_to[U8]()` returns an `Option`. `x.wrap_to[U8]()` cuts it.
-- **Copy types** are the ones marked "yes" above, `Key[T]`, `Span`, `Ordering`, `Duration`, `Instant`, `DateTime`, `FileInfo`, and types declared with `copy`. A `copy` type may not contain a type parameter, and in a generic body a value of type `T` is never a copy type.
-- `[T]` and `dyn Trait` are allowed only as the type of a parameter, behind `view`, and `dyn` also in `Box`. Elsewhere they are `E0112`.
+- **Copy types** are the ones marked "yes" above, `Key[T]`, `Span`, `Ordering`, `Duration`, `Instant`, `DateTime`, `FileInfo`, `Pointer[T]`, `Simd`, `Mask`, C function types, and types declared with `copy`. A `copy` type may not contain a type parameter, and in a generic body a value of type `T` is never a copy type.
+- `[T]` and `dyn Trait` are allowed only as the type of a parameter, behind `view`, and `dyn` also in `Box`. Elsewhere they are `E0112`. A type parameter never stands for them, and a parameter of such a type cannot be assigned or swapped as a whole (`E0112`).
+- `[a, b, c]` is an `Array[T, 3]` where one is expected, and otherwise a `List[T]`. An empty `[]` needs a type from its surroundings, otherwise `E0206`.
 - Number literals take their type from where they are used. If nothing decides it, they are `Int` or `F64`.
 - The compiler may reorder struct fields. `@layout(c)` fixes the C order.
 
@@ -217,6 +218,7 @@ struct Wrapper[T: Clone + Show, const N: Int] {
 
 - Bodies are checked once, using only the bounds. An error never appears inside a library because of the caller's type.
 - Each used combination of types is compiled separately. Combinations with identical machine code may be merged.
+- Inside `trait` and `impl`, `Self` is the type that implements it, and `Item` alone means `Self.Item`. Elsewhere `Self` is `E0201`.
 - The type `Item` of a type parameter `S: Store` is written `S.Item`.
 - An `impl` of a trait has exactly the functions of the trait, with the same signatures, and may leave out those with a body. Otherwise `E0404`.
 - An `impl` must be in the module's package of either the trait or the type. Two that overlap are an error.
@@ -283,7 +285,7 @@ extern "c" fn on_event(code: I32, data: Pointer[U8]) {
 
 - `extern "c" fn(I32) -> I32` is the type of a C function pointer. Only named `extern "c"` functions fit it, never closures.
 - `@layout(union)` puts all fields at the same place. Reading one needs `unsafe`.
-- `embed("file")` puts a file's bytes into the program, as a constant `[U8]`.
+- `embed("file")` puts a file's bytes into the program and gives a view of them that is always valid: `let icon = view embed("icon.png")` is a `view [U8]`. The path is a literal, relative to the source file.
 
 **Contracts.** `@requires(n > 0)` and `@ensures(result >= n)` on a function are checked in `ice run` and `ice test`. In release builds they are checked only with `--contracts`. They must not have side effects, and they are not proofs.
 
@@ -295,7 +297,7 @@ fn with_fee(cents: Int) -> Int { cents + cents / 100 + 1 }
 
 ## 11. Tests
 
-`test "name" { }` blocks sit next to the code and run with `ice test`. `assert(a == b)` shows both values when it fails. Two tests in one module with the same name are `E0203`. A function `@bench fn name(mut bench: Bench)` is a benchmark for `ice bench`, see `std.testing`.
+`test "name" { }` blocks sit next to the code and run with `ice test`. A `test` block is like a function with `! Error`: `?` and `fail` work in it, and a failure fails the test. `assert(a == b)` shows both values when it fails. Two tests in one module with the same name are `E0203`. A function `@bench fn name(mut bench: Bench)` is a benchmark for `ice bench`, see `std.testing`.
 
 ## 12. Small questions, settled
 
@@ -308,7 +310,7 @@ fn with_fee(cents: Int) -> Int { cents + cents / 100 + 1 }
 | Can operators be overloaded? | Only `==` and `!=` through `Equal`, and `<` and the like through `Order`. Arithmetic goes through the traits `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg` in `std.ops`, for number-like types such as vectors, matrices and decimals. Both sides are read, not taken. |
 | What is the type of `return`, `fail`, `panic`, `break`? | `Never`, which fits any type. |
 | What does a block without a last expression give? | `Unit` |
-| `if` without `else`? | Has type `Unit`, and its body must too. |
+| `if` without `else`? | Has type `Unit`. |
 | What does `loop` give? | The value of its `break`. `while` and `for` always give `Unit`. |
 | Named loops, so `break` can leave two? | No. Put the loops in a function and `return`. |
 | How long is a string literal's life? | The whole program. It never allocates. |
@@ -320,5 +322,6 @@ fn with_fee(cents: Int) -> Int { cents + cents / 100 + 1 }
 | Conditional compilation? | `@target(os: "windows")` on an item. Values: `linux`, `macos`, `windows`. Also `arch: "x86_64"` or `"aarch64"`. |
 | Integer division of negatives? | Toward zero: `-7 / 2` is `-3` and `-7 % 2` is `-1`. |
 | Float comparison with `NaN`? | As IEEE 754: `==` is false. Floats have no `Order`. Use `total_compare`. |
-| Unused results? | Ignoring a value that can fail is an error. Ignoring any other value that is not `Unit` is `W0001`. |
+| A block that must be `Unit` ends with another value? | In a function without `->`, a loop body, an `if` without `else` and a `test`, that value is dropped as if a statement stood there. |
+| Unused results? | Ignoring a value that can fail is an error. Ignoring the value of an expression that is not a call and not `Unit` is `W0001`. The value of a call may be ignored. |
 | Which words are reserved? | Every word in quotes in `grammar.lark`. |

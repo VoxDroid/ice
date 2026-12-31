@@ -32,7 +32,7 @@
 
 ### 8.7
 **Read** std.md (`std.sync`), quality.md. **Files** `std/sync/groups.icy`, `ice_rt/src/scheduler.rs`, `ice_driver/src/test_runner.rs`.
-**Do** `race` keeps the first success, cancels the others and waits for them. `timeout`. Restarting a failed task with growing pauses. In `--schedules N`, one thread chooses the next task from a seed, time jumps instead of passing, and a failure prints its seed.
+**Do** `cancelled()`. `race` keeps the first success, cancels the others and waits for them. `timeout`. Restarting a failed task with growing pauses. In `--schedules N`, one thread chooses the next task from a seed, time jumps instead of passing, and a failure prints its seed.
 **Test** A planted race that a normal run rarely shows is found within 1,000 schedules and repeats with its seed. **Traps** Cancelling is only noticed when a task waits. Write that in the docs.
 
 ### 8.8

@@ -117,11 +117,11 @@ help: copy it first: `use_it_up(take name.clone())`
 - **Warnings** look the same with `warning[W0001]`. **No place** (`E0007`, `E0009`, and `E07xx`): only the first line and `help`. The name of a file is then part of the message.
 - **Blocks:** each block with a place begins and ends with an empty `|` line, also if no `help` follows. One empty line stands between two messages, and before `and N more`.
 - **Words for `E0101`:** a symbol or keyword is written as in source, in backticks. Everything else is one of: a name, a number, a text, a character, a type, an expression, a pattern, an item, the end of the line (for a `;` that a newline made), the end of the file. Characters that cannot be seen are written as `\u{...}` in every message.
-- **`E0101` names one thing:** the closing bracket if a bracket is open at that point, otherwise what the grammar rule needs next. If the file ends while a bracket is open, it is `E0102` at the opening bracket.
+- **`E0101` names one thing:** what the grammar rule needs next. If only a closing bracket, or a comma or a closing bracket, can come next, it names the closing bracket. If the file ends while a bracket is open, it is `E0102` at the opening bracket.
 - **Columns:** an underline has one space or mark for each character, whatever its width on the screen. Line numbers are aligned to the right, as wide as the largest number in the block, with one space before them. `-->` is indented by that width plus one.
 - **Several labels:** lines of code in order, each shown once. Under a line, one underline row for each label, from left to right. `^` marks the main place and `-` the others. If shown lines are not neighbours, a line with `...` stands between them.
 - **A place over several lines:** show the first line underlined to its end, and the last line underlined up to the place's end, with the message there. If other lines lie between them, `...` stands for those.
-- **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces.
+- **Other files:** a new `-->` line and block. **Empty place:** one `^`. **Tabs** are shown as four spaces, and other control characters in a line of code as the character U+FFFD, so that a program cannot control the terminal.
 - **Colours:** the word `error` and `^` use `ESC[1;31m`, `warning` and its `^` use `ESC[1;33m`, `help` uses `ESC[1;36m`, line numbers, `|`, `-->` and `-` use `ESC[34m`. Each is ended with `ESC[0m`. Everything else has no colour.
 - In JSON, `level` is `"error"` or `"warning"`. Missing `help`, `file`, `line` and the other places are `null`, and `labels` is `[]`.
 - `--json` prints one object per line: `{"code","level","message","file","line","column","end_line","end_column","labels":[{"message","file","line","column"}],"help"}`.
@@ -135,7 +135,7 @@ help: copy it first: `use_it_up(take name.clone())`
 | Division | `panic: division by zero` | 101 |
 | Shift | `panic: shift by {n} is out of range for {type}` | 101 |
 | Conversion | `panic: {value} does not fit in {type}` | 101 |
-| `assert(a == b)`, also with the other comparisons | `panic: assertion failed: {a} == {b}` | 101 |
+| `assert(a == b)`, also with the other comparisons | `panic: assertion failed: {a} == {b}`, with the operator that was written | 101 |
 | Any other `assert` | `panic: assertion failed` | 101 |
 | Contract | `panic: @requires({text}) is not met`, or `@ensures` | 101 |
 | Memory | `panic: out of memory` | 101 |
@@ -298,7 +298,7 @@ FAIL  net: answers (over 60 s)
 2 failed, 1 passed
 ```
 
-The name is the module, `: ` and the text of the test. What a failed test wrote follows, indented by six spaces. With no failures the last line is `3 passed`. If the filter matches nothing it is `0 passed`, with exit code 1.
+The name is the module, `: ` and the text of the test. What a failed test wrote follows, indented by six spaces. A test that fails with an error shows `error: {the error}` instead of the panic. With no failures the last line is `3 passed`. If the filter matches nothing it is `0 passed`, with exit code 1.
 
 All commands accept `--json` (messages as in section 3, one for each line, and nothing else), `--verbose` (also shows each command that is run) and `--quiet` (only errors). Wrong options and a bad name for `ice new` are `error: ...` with exit code 2. A folder that is in the way is `E0702`, and a failed download is `E0701`. They look for `ice.toml` in the current folder, then in its parents. `ice run FILE.icy` works without a project.
 

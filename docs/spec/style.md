@@ -10,8 +10,8 @@ What `ice fmt` produces. There are no settings. If this page does not answer som
 - A line has at most 100 characters. Texts and comments are never broken, so they may be longer.
 - One empty line between items. Between statements, fields, cases, arms, `use` lines and functions without a body, empty lines stay as written, but never more than one, and none directly after `{` or before `}`.
 - One statement on each line. A `;` written by hand becomes a line break, except after the last expression of a block, where `;` is kept because it changes the meaning.
-- One space around operators of two sides, after `,` and `:`, and before `{`. None around `.`, `..`, `..=` and `?`, after a prefix `-` or `~`, inside `( )` and `[ ]`, and before `(`, `[`, `,` and `:`.
-- `{ }` with nothing inside is written `{ }`.
+- One space around operators of two sides, after `,` and `:`, and before `{`. None around `.`, `..`, `..=` and `?`, after a prefix `-` or `~`, inside `( )` and `[ ]`, and before `,` and `:`. None between a name, `)`, `]` or `?` and a `(` or `[` that belongs to it, as in calls, indexes and type arguments.
+- One space inside `{ }` on one line, and `{ }` if it is empty. The braces of a `use` have no spaces: `use std.compare.{Order, Ordering}`.
 
 ## Blocks
 
@@ -21,7 +21,7 @@ What `ice fmt` produces. There are no settings. If this page does not answer som
 
 ## Long lists and calls
 
-- What is inside `( )`, `[ ]`, or the braces of a `use` stays on one line if it fits. Otherwise each entry gets its own line, indented one level, with a comma after each entry, also the last.
+- What is inside `( )`, `[ ]`, or the braces of a `use` stays on one line if it fits. Otherwise each entry gets its own line, indented one level, with a comma after each entry, and after the last one wherever the grammar allows it. Parentheses around one expression are not a list and are broken only at operators.
 - A closure or list as the last argument stays on the line of the call if everything before it fits: `run(items, |x| {`.
 - If a line is still too long, it is broken after an operator, the loosest first, and all operators of that level are broken. The next lines are indented one level.
 - A chain of two or more calls that does not fit is broken before each `.name(`, indented one level.

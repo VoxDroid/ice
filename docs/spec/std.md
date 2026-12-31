@@ -4,7 +4,7 @@ The exact names and signatures for 1.0. **If a function is not listed, it does n
 
 ## How to read this
 
-- The blocks are real Ice and are parsed in CI. To save space, each type's functions are written as if it were a `trait`. In the library they are ordinary functions of the type.
+- The blocks are real Ice and are parsed in CI. To save space, each type's functions are written as if it were a `trait`. In the library they are ordinary functions of the type. Only these are real traits: `Equal`, `Order`, `Hash`, `Clone`, `Default`, `From`, `Show`, `FromText`, `Add` to `Neg`, `Json`, `Job`, `Handler` and `TaskResult`.
 - A second block for the same type with a bound, such as `trait List[T: Order]`, lists functions that exist only if the bound holds.
 - `Self` is the type itself. A function without `self` is called on the type: `List[Int].new()`.
 - **Panics** are named after `//`. A function without such a note never panics, except for lack of memory and for a panic inside a closure it was given.
@@ -59,7 +59,7 @@ fn panic(message: Str) -> Never { panic(message) }
 fn debug(message: Str) { }
 ```
 
-`debug` writes a line to the error output. `ice build --release` rejects it (`E0216`), so finished programs cannot reach the outside world without a capability. `Error` implements `From[E]` for every `E: Show`: the message is its text. An `Error` prints as its message, then `: ` and its cause, and so on.
+`debug` writes a line to the error output. `ice build --release` rejects it (`E0220`), so finished programs cannot reach the outside world without a capability. `Error` implements `From[E]` for every `E: Show`: the message is its text. An `Error` prints as its message, then `: ` and its cause, and so on.
 
 ### Numbers
 
@@ -162,7 +162,7 @@ trait Str {
 }
 
 trait FromText { fn from_text(text: Str) -> Self ! ParseError }   // all number types, Bool, Char, Str
-@derive(Show, Equal) struct Utf8Error { at: Int }
+@derive(Show, Equal) struct Utf8Error { pub at: Int }
 @derive(Show, Equal) enum ParseError { Empty, Unexpected(at: Int), TooLarge }
 ```
 
@@ -203,7 +203,7 @@ trait Ordering {
 trait Equal { fn equals(self, other: Self) -> Bool }
 trait Order: Equal { fn compare(self, other: Self) -> Ordering }
 trait Hash: Equal { fn hash(self, mut hasher: Hasher) }
-trait Hasher { fn write(mut self, bytes: [U8]) }
+trait Hasher { fn write(mut self, bytes: [U8]) }             // a type, not a real trait
 trait Clone { fn clone(self) -> Self }
 trait Default { fn default() -> Self }
 trait From[T] { fn convert(take value: T) -> Self }
@@ -303,7 +303,7 @@ trait Pool[T] {
     fn get(self, key: Key[T]) -> maybe view T from self
     fn get_mut(mut self, key: Key[T]) -> maybe mut view T from self
     fn remove(mut self, key: Key[T]) -> Option[T]
-    fn items(self) -> each view T from self
+    fn items(self) -> each view T from self                  // by slot, not by age. The same for keys.
     fn keys(self) -> each Key[T]
 }
 
@@ -375,6 +375,7 @@ trait Mul { fn mul(self, other: Self) -> Self }
 trait Div { fn div(self, other: Self) -> Self }
 trait Rem { fn rem(self, other: Self) -> Self }
 trait Neg { fn neg(self) -> Self }
+// All number types have these. Unsigned types have no Neg, floats no Rem. Simd has those of its T, item by item.
 
 trait Simd[T, const N: Int] {                                // N is 2, 4, 8, 16, 32 or 64, T a number type
     fn splat(value: T) -> Simd[T, N]
@@ -437,6 +438,7 @@ trait Group {                                                // the name in: tas
 }
 
 trait TaskResult { }                                         // only Unit and Result[Unit, E] where E has Show
+fn cancelled() -> Bool { false }                             // true in a task that was cancelled. Ask in long loops.
 fn blocking[R](mut f: fn() -> R) -> R { f() }                // other tasks go on during a long C call
 fn race[T: Sendable](take jobs: List[Box[dyn Job[T]]]) -> Option[T] { None }
 fn timeout[T: Sendable](limit: Duration, take job: Box[dyn Job[T]]) -> Option[T] { None }
@@ -445,7 +447,7 @@ trait Job[T]: Sendable + NoArena { fn run(self) -> Option[T] }
 
 `Lock.new` and `Atomic.new` are `const fn`, so that `static` can use them.
 
-`race` runs all jobs, returns the first result that is not `None`, cancels the others and waits for them. It gives `None` if none succeeds. `timeout` runs one job and gives `None` if the time is over. A cancelled task ends at its next wait: `receive`, `send`, `sleep`, `Lock.with`, and every call of a capability then behave as if the task had failed with an `Error` whose message is `cancelled`, or give `None` or `false` where they cannot fail.
+`race` runs all jobs, returns the first result that is not `None`, cancels the others and waits for them. It gives `None` if none succeeds. `timeout` runs one job and gives `None` if the time is over. In a cancelled task, `send` gives `false`, `receive` and `receive_for` give `None`, and `sleep` returns at once. Calls of files, processes and the network fail: with an `Error` whose message is `cancelled`, or `FileError.Other(0, "cancelled")`. Everything else goes on as before, so a loop that never waits should ask `cancelled()`.
 
 ## `std.time`
 
@@ -548,7 +550,7 @@ trait Random {
     fn below(mut self, limit: Int) -> Int                    // evenly from 0 up to but not including limit. Panics if limit < 1.
     fn float(mut self) -> F64                                // from 0.0 up to but not including 1.0
     fn shuffle[T](mut self, mut items: [T])
-    fn bytes(mut self, mut into: [U8])                       // from the real system, good for secrets
+    fn bytes(mut self, mut into: [U8])                       // good for secrets, except from seeded
 }
 
 trait Env {
@@ -605,12 +607,12 @@ struct Limits { pub headers: Int, pub body: Int }            // 65536 and 167772
 
 fn get(net: Net, url: Str) -> Response ! HttpError { get(net, url)? }
 fn send(net: Net, take request: Request, limits: Limits) -> Response ! HttpError { send(net, take request, limits)? }
-fn serve(take listener: Listener, limits: Limits, take f: fn(Request) -> Response) ! Error { serve(take listener, limits, take f)? }
+fn serve(take listener: Listener, limits: Limits, take handler: Box[dyn Handler]) ! Error { serve(take listener, limits, take handler)? }
 
 trait Handler: Sendable + Freezable + NoArena { fn answer(self, request: Request) -> Response }
 ```
 
-Redirects are not followed. Names of headers are compared without regard to case. A bad request is answered with 400, 413 or 431 and never reaches the handler.
+`serve` answers several requests at once and ends when its task is cancelled. Redirects are not followed. Names of headers are compared without regard to case. A bad request is answered with 400, 413 or 431 and never reaches the handler.
 
 ## `std.json`, `std.csv`, `std.hash`
 
@@ -650,12 +652,12 @@ trait Tape {                                                 // random input tha
     fn text(mut self, longest: Int) -> Str                   // characters
     fn pick[T](mut self, items: [T]) -> view T from items    // panics if it is empty
 }
-fn check(mut f: fn(mut Tape)) { }                            // 100 inputs. A panic in f is made as small as possible
+fn check(mut f: fn(mut Tape)) { }                            // 100 inputs. Each runs in a process of its own
 fn check_many(count: Int, mut f: fn(mut Tape)) { }
 fn explore[S: Hash + Clone + Show](take start: List[S], mut next: fn(S) -> List[S], mut holds: fn(S) -> Bool, most: Int) { }
 ```
 
-`explore` visits every state that can be reached from `start`, in order of distance, and panics with the shortest path to a state where `holds` is false, or if there are more than `most` states.
+`check` looks for an input with which `f` panics, makes it as simple as it can, and panics with it. `explore` visits every state that can be reached from `start`, in order of distance, and panics with the shortest path to a state where `holds` is false, or if there are more than `most` states.
 
 ## Official packages
 
