@@ -18,7 +18,7 @@ Look here before you invent a name, number or format. If it is not here, not in 
 
 ## 2. Error codes
 
-`E00xx` text, `E01xx` syntax, `E02xx` names and types, `E03xx` ownership ([memory.md](../spec/memory.md) section 11), `E04xx` generics and traits, `E05xx` constants, `E06xx` unsafe and packages, `E07xx` tools and system, `W0xxx` warnings. A released code is never reused. A new code is added to this table in the same commit.
+`E00xx` text, `E01xx` syntax, `E02xx` names and types, `E03xx` ownership ([memory.md](../spec/memory.md) section 11), `E04xx` generics and traits, `E05xx` constants, `E06xx` unsafe and packages, `E07xx` tools and system, `W0xxx` warnings. A released code is never reused. The table is complete for 1.0.
 
 | Code | Message (`{}` is filled in) |
 |---|---|
@@ -169,7 +169,7 @@ Names in `ice_rt`, C calling convention. `ptr` is a raw pointer, `int` a signed 
 | `ice_rt_group_new() -> ptr`, `_spawn(group, code, env)`, `_wait(group) -> i32` | Task groups |
 | `ice_rt_lock_new`, `_lock`, `_unlock`, `_free` | Locks |
 
-Files, clock, random numbers, network and processes get functions named `ice_rt_<area>_<verb>` when their item is built. Add each one here in the same commit.
+Files, clock, random numbers, network and processes get functions named `ice_rt_<area>_<verb>` when their item is built. List each one in `docs/as-built.md`.
 
 ## 6. Symbol names
 

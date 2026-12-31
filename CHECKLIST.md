@@ -103,7 +103,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [ ] 5.9 Memory pairs for `E0308` to `E0311`
 - [ ] 5.10 `ice_rt` concurrency tests under ThreadSanitizer and AddressSanitizer on Linux
 - [ ] 5.11 Five sample programs of 300 lines or more, each beside a Rust version: JSON parser, graph search, LRU cache, parallel word count, particle simulation
-- [ ] 5.12 Review D1 and D2 against those samples, and record the result in decisions.md
+- [ ] 5.12 Review D1 and D2 against those samples, and record the result in `docs/as-built.md`
 - [ ] 5.13 **Gate:** all samples in `examples/` build, run and pass their tests
 
 ## Phase 6: Release speed
@@ -207,7 +207,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [ ] 11.5 Review of every `unsafe` in `ice_rt` and `std/`, saved in `docs/reviews/`
 - [ ] 11.6 Hostile input tests: huge files, deep nesting, bad UTF-8, odd paths, damaged cache and lock files
 - [ ] 11.7 Compile suite, and P3 met
-- [ ] 11.8 P1 met: no slower than Rust by geometric mean. If it still fails after the ten largest losses have been investigated, record each cause in `docs/performance.md`, change the claim in MASTER.md to the measured number, and continue.
+- [ ] 11.8 P1 met: no slower than Rust by geometric mean. If it still fails after the ten largest losses have been investigated, record each cause in `docs/performance.md`, never claim more than the measured number, and continue.
 - [ ] 11.9 Spec review: every "must" in the spec has a test that names its section
 - [ ] 11.10 All docs match the program. Remove every "planned" and "design only".
 - [ ] 11.11 **Gate:** P5 holds: no known accepted program breaks memory safety

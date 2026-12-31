@@ -12,4 +12,4 @@ Each card has:
 
 Every card also includes, without repeating it: [no-guessing.md](../implementation/no-guessing.md), the definition of done in [quality.md](../implementation/quality.md), and a review as in [acceptance.md](../implementation/acceptance.md).
 
-If a card conflicts with the spec, the spec wins. Fix the card in the same commit.
+If a card conflicts with the spec, the spec wins, and you log the conflict. Where a card says to add something to a locked file, use `docs/as-built.md`: see [hard-wall.md](../implementation/hard-wall.md).

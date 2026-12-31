@@ -1,0 +1,37 @@
+{
+ "files": {
+  "AGENTS.md": "817c4ae4b8364ff80736e07b8a63ba334e39cf797c4b29493c3d42841d677c74",
+  "docs/capabilities.md": "8844df1fb777f78838a58b32dff9d7dbfcb9ffb0aae7dee6f3936c01b82e18c3",
+  "docs/decisions.md": "fb057929ad54e19dde6b742224226e74eda1e4a059df6d3762817c72299f9f9e",
+  "docs/implementation/acceptance.md": "b46245cfe99fd1a8fdc42298a61309ead0710779eb849f56090ccfdc5284649e",
+  "docs/implementation/compiler.md": "19dd384faa851ebdbce366c52bf019dadb725e35c3ec9241ce9364ea73dc0270",
+  "docs/implementation/hard-wall.md": "ba169103a2200dffedb4b0faac19d05d5825fa1a4fd393ee7d085b9cec4f46e1",
+  "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
+  "docs/implementation/quality.md": "b7a95fc414b9ff0b4f7c9b94c8013d071478971ec3fd78105243de239c19dc63",
+  "docs/implementation/reference.md": "e0c20bdfed732f34673f0917e3c202cfe127ea757ef157d8d96ba18ff9a776bf",
+  "docs/MASTER.md": "bbe713401728bf73ccfd23fba10a01c6c90d692604720a096f7325d30df8de89",
+  "docs/spec/grammar.lark": "0f5f7365496bb76ed6d9ed5121a9c47e214cf6bbff7950d39b17237a116f17c4",
+  "docs/spec/language.md": "93e16735231501f2ea6c50ee8e029cddf3db443718afb6d9ee578b3c5a84c341",
+  "docs/spec/memory.md": "bdd3b4486f29cb576b1f7a957a98e88d5311b9ad0b91e044e82549024c19b6f7",
+  "docs/spec/std.md": "130e4eaed000310b57b43e4ee051a056352ca2bbde1f9c2bf925874dac4c4d1f",
+  "docs/tasks/phase-0.md": "ed49c35efb64709439f4d44ba8bb011f119dd94b17a0340be25ec77018436a19",
+  "docs/tasks/phase-1.md": "e8ac9b81f56fd53b5de50650507778af62721cb163c106e648d8d19252fd6dee",
+  "docs/tasks/phase-10.md": "c64e8bda5bf0275d25bb4e05cf2a607ee70b0a88731575d580abc702ee52ca6c",
+  "docs/tasks/phase-11.md": "53b1df721ab83ab03f3e2e6892f91f87f646d59468cb707ab26a0849ef9f8bf8",
+  "docs/tasks/phase-12.md": "7b92779305021567f4c832457fcc55420df33efbdd802daaf033e306a64ddcef",
+  "docs/tasks/phase-13.md": "bdd21e928e9a98c2ece3457805a6f4ac607a28800d778e0eeb19a80bbe8e61dd",
+  "docs/tasks/phase-2.md": "1b60ca1033fb8deca68a5107a5642b0f545b29c7da706c958b9e726ce3e066bb",
+  "docs/tasks/phase-3.md": "9e0cd1cea5df062020c973d048f8df5790d3e2aacf7fd8e7a9d8fd8d3d6fb4ce",
+  "docs/tasks/phase-4.md": "3ab4e1396a3d6ec13b805ad2c6f9b3f55523470c1f702a59cf9c21b0a1178def",
+  "docs/tasks/phase-5.md": "4032931d1c75e321736eb622732beb31d235f1740c966e2c33b8bf47517b858d",
+  "docs/tasks/phase-6.md": "f89dce9a5e545565a706e45e75005f3b380a4d8412bc59e2a12658e0bafa2a03",
+  "docs/tasks/phase-7.md": "e03f657f12309a4b733cddfae3aea029544699ed3b495e23af0a6317ba815684",
+  "docs/tasks/phase-8.md": "d46746726acbf9e9736b43a9b5229ec287d90733d48c5b3c3a1eb4d6c7a28091",
+  "docs/tasks/phase-9.md": "813a5271a035fa9d348440df9e7b42af71fc9414f663254603b70c43e9da5dd9",
+  "docs/tasks/README.md": "c4234f5f048bbc8211a57632dc9950e504df86b4963f487910dcff8967b355b9",
+  "tools/check_design.py": "8b2a34a7d681c9f78715fdfe475ba29c46281951d888e0352cc1b94876dd25ee"
+ },
+ "reasons": [
+  "design agreed with the owner on 2026-12-31"
+ ]
+}

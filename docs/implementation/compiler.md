@@ -1,6 +1,6 @@
 # Compiler design
 
-How to build `ice`. Names and shapes here are the plan. If the code must differ, change this file in the same commit.
+How to build `ice`. Names and shapes here are the plan. If the code cannot follow it, log a blocker.
 
 ## 1. Crates
 

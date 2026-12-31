@@ -4,7 +4,7 @@ You are building Ice, a memory-safe systems language. The design is finished. Yo
 
 ## Start of every session
 
-1. Read this file, then [no-guessing.md](docs/implementation/no-guessing.md). It matters more than anything you remember.
+1. Read this file, then [no-guessing.md](docs/implementation/no-guessing.md). It matters more than anything you remember. Then read [hard-wall.md](docs/implementation/hard-wall.md).
 2. Run `python tools/next_task.py`. It prints the next item and its card. Read what the card names under **Read**.
 3. Run `python tools/check_all.py`. If it fails before you change anything, fix that first.
 
@@ -34,6 +34,7 @@ If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`
 
 ## Rules that are never broken
 
+- **Stay inside the design.** If it is not written, you do not decide it. See [hard-wall.md](docs/implementation/hard-wall.md).
 - **Coverage stays at 100%** for lines, regions, functions and branches, with no exclusions. Never weaken a gate, skip a test or edit a snapshot just to get green.
 - **Never tick a box without an accepted verdict.** `tools/check_reviews.py` blocks it. If something is partly done, leave it open and write what is missing under it.
 - **Never guess.** Every name, number, format and claim comes from a file, a tool's output or a source you opened in this session.
@@ -48,9 +49,9 @@ If an item is too large for one commit, add sub-items below it (`3.8.1`, `3.8.2`
 
 The order of authority is `docs/spec/grammar.lark` for syntax, `docs/spec/memory.md` for safety, `docs/spec/std.md` for library names, `docs/spec/language.md` for everything else about the language, `docs/implementation/reference.md` for formats and codes, then the other files in `docs/implementation/`, the task cards, and `docs/MASTER.md`.
 
-- **A gap or small conflict:** choose the option that best fits the principles in MASTER.md section 3, add an entry to `docs/decisions.md`, update the spec, and continue.
-- **A hole in memory safety:** stop feature work. Add a failing test, fix the rule by rejecting more programs, and record it.
-- **A decision that looks wrong:** its "Reopen if" column says what evidence is needed. Without that evidence, follow it.
+- **The design is a hard wall.** You may not change it, extend it, or fill a gap yourself. [hard-wall.md](docs/implementation/hard-wall.md) says what you may decide, and how to log a question for the owner and go on with other work.
+- **Two documents disagree:** follow the higher one in the list above, and log it.
+- **A hole in memory safety:** reject the unsafe programs at once, add the test, and log it.
 - **Stuck after three real attempts:** write what you tried in `docs/blockers.md`, then take the next item that does not depend on it. Return before the phase gate.
 
 - **Never rewrite history** that a verdict names: no squash, no rebase, no force push.

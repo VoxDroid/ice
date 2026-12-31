@@ -1,7 +1,12 @@
 """Tests for the gate scripts. Run: python -m unittest discover tools -p "test_*.py" """
 import copy
+import pathlib
+import shutil
+import subprocess
+import tempfile
 import unittest
 
+import check_design
 import check_reviews as reviews
 import check_tasks
 import next_task
@@ -63,6 +68,34 @@ class CardTests(unittest.TestCase):
     def test_missing_incomplete_and_leftover_cards_are_found(self):
         self.assertEqual(check_tasks.find_problems(["1.1", "1.1.1"], {"1.1": self.CARD}), [])
         self.assertEqual(len(check_tasks.find_problems(["1.1", "1.2"], {"1.1": "**Read** a", "1.3": self.CARD})), 3)
+
+
+class DesignTests(unittest.TestCase):
+    def test_changes_and_false_signatures_are_found(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for path in check_design.locked_files(check_design.ROOT):
+                copy_to = root / path.relative_to(check_design.ROOT)
+                copy_to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(path, copy_to)
+            run = lambda *arguments: check_design.main(list(arguments), root)
+            self.assertEqual(run("--approve", "first design"), 0)
+            self.assertEqual(run(), 0)
+            master = root / "docs/MASTER.md"
+            master.write_text(master.read_text(encoding="utf-8") + "\nmore\n", encoding="utf-8")
+            self.assertEqual(run(), 0)  # later sections are open
+            spec = root / "docs/spec/memory.md"
+            spec.write_text(spec.read_text(encoding="utf-8") + "\nmore\n", encoding="utf-8")
+            self.assertEqual(run(), 1)
+
+            for name in ("owner", "agent"):
+                command = ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(root / name)]
+                subprocess.run(command, check=True)
+            self.assertEqual(run("--trust", str(root / "owner.pub")), 0)
+            self.assertEqual(run("--approve", "signed by someone else", str(root / "agent")), 0)
+            self.assertEqual(run(), 1)
+            self.assertEqual(run("--approve", "signed by the owner", str(root / "owner")), 0)
+            self.assertEqual(run(), 0)
 
 
 if __name__ == "__main__":

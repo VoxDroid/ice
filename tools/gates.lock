@@ -1,16 +1,16 @@
 {
  "files": {
-  "tools/check_all.py": "2904773034c6e222978110a4a24684bcc1eeb9b416b838d6383765c56964483e",
+  "tools/check_all.py": "5fbe8b0852c10dd18be9283172af21c9fcaa240c37c58e95256d16737932d666",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_grammar.py": "306661c481497722449a73e32bbb5e4cb72745a82d24fc575a1ab1a347bd8491",
-  "tools/check_reviews.py": "cdfa76dbdcfe134d5c4822dd04b492f15116d265ad3fe550357786da8e5e3953",
+  "tools/check_reviews.py": "b1a8a900db4415c34b6a22ad52b88791761d9ced18cc09d41491fd9995eac8c0",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "ca7664635801a80d8228425122a5f6249f556892509a536fc2c008fc420ff789",
-  "docs/implementation/no-guessing.md": "ad50cba2d6baae7157d2f0ec1a5890d9d36c323ed11b64e00ff51db6a66b6e4a",
+  "docs/implementation/no-guessing.md": "62400e86c06389dc7c68e1086ccbb3de5aa54bf819bfc6798b92c2d5402afb98",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
-  "AGENTS.md": "c6df641df94919fb4b3f707eb569af6f4585c17a4c738781404b8369b5da4c30",
-  "docs/implementation/acceptance.md": "2f86b883536cf5af59ec014418cbe3a1c6db0b1912a722be021033c7fc0964d9",
-  "docs/reviews/TEMPLATE.toml": "fec0a4e3490bfd21370dfe541572662f15d479d8f7a5ad6b41fc62b137935e37"
+  "AGENTS.md": "817c4ae4b8364ff80736e07b8a63ba334e39cf797c4b29493c3d42841d677c74",
+  "docs/implementation/acceptance.md": "b46245cfe99fd1a8fdc42298a61309ead0710779eb849f56090ccfdc5284649e",
+  "docs/reviews/TEMPLATE.toml": "dbf38f6fa5f663e1bbbd25da7ac8d9ef039225792aac25bc9538cdfd89e427f0"
  },
  "items": {
   "0.1": "49c1632f6b638daf76b0807d2978b4f71362b0db60524032aa69f7b661f8c0a6",
@@ -93,7 +93,7 @@
   "5.9": "0158605db0132ea329e2adc4857f0c481758df7c7a2520b98d07a43dc8c720a5",
   "5.10": "82609f09fde96700600db24cd9473822256e144f64be50b31b8d90e0110c73af",
   "5.11": "9e8947a06b742311a718e776f73238e142577658f09dbbeae421dfb4c8fe1b05",
-  "5.12": "c88ba706fdaf98a96600b4d5823dfac46dfdfcd3ccb59e01e296c41e685a7415",
+  "5.12": "28bdc62a9eaa3e74193d4991cf19ae4973cd4e4b00b8955cb9fb4aa734530c0b",
   "5.13": "cb7b5c40a71a10d135086f28bace2f26f0329a9f866a2f272f08232b29ac46d9",
   "6.1": "48ab6e6da0f2f0c6e70f3e6b8c21d5c05b70422fa25713ed8b90f16779e90536",
   "6.2": "90a5ca23fda2993d101ba8fd5b79d073227ae7b9a80e2014c83b44fa9c418818",
@@ -179,7 +179,7 @@
   "11.5": "7f4e66cea62808930d40e060a1c6e7a7ea7c1cc6cc32ee16eecc84d755f36b8f",
   "11.6": "4eca0b214fce07dcfa36674c59d61d1ded7472a249f4a51be13e46d06261cae6",
   "11.7": "d6d6bc7a065d94c72bda85cd48faf4a90cb358a65d8c40b43a6284d639076668",
-  "11.8": "2c32bd0d68c3f5bc1bb5c96163727e7340e609dcb1e8412933eaa003fb8d1cb0",
+  "11.8": "536648c79fffb60283b64956147d071a358f6363e64b09f6739df180d86aa279",
   "11.9": "f561632fb8ec46e3002e5c3c073622257bab7c04417ce7bec43dec8807413387",
   "11.10": "11105dfcf1c4a49703f19b194d053d9cebd670d3abe38ade70ff53f25cc42038",
   "11.11": "ec779282409f6e8198c9715e527626959afc3f078bb52740131b7afc26e65e26",
@@ -214,6 +214,7 @@
  "reasons": [
   "first version of the gates",
   "added task card check, no-guessing rules and the grounded criterion",
-  "owner widened the scope: phases 8 to 10 and 13 added, hardening is now 11 and release 12"
+  "owner widened the scope: phases 8 to 10 and 13 added, hardening is now 11 and release 12",
+  "added the design lock and the wall criterion"
  ]
 }

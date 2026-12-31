@@ -28,9 +28,8 @@ If you cannot point to it, you are guessing. Stop and use the table.
 ## If the answer is nowhere
 
 1. Search the repository: `grep -rniE "word|other word" docs crates std`.
-2. If it is a **small** question (a name, a wording, an order), choose the simplest option that fits the principles in MASTER.md section 3. Add it to the right spec file and one line to `docs/decisions.md`. Now it is decided.
-3. If it could change **safety, a public format or a target**, do not choose alone. Write the question and two options in `docs/blockers.md` under `## ITEM-NUMBER`, let a fresh reviewer pick one, then record it as a decision.
-4. Never leave a silent assumption in code.
+2. If there is still no answer, it is the owner's decision, however small it looks. Log it as [hard-wall.md](hard-wall.md) describes and go on with other work.
+3. Never leave a silent assumption in code.
 
 ## How to work when you are not sure
 

@@ -8,6 +8,7 @@ This is the whole project in one file: what Ice is, why it should exist, how it 
 |---|---|
 | Build Ice (AI agents start here) | [AGENTS.md](../AGENTS.md), then [CHECKLIST.md](../CHECKLIST.md) |
 | Know what to do next | `python tools/next_task.py`, or [tasks/](tasks/README.md) |
+| Know what agents may not decide | [implementation/hard-wall.md](implementation/hard-wall.md) |
 | Avoid guessing | [implementation/no-guessing.md](implementation/no-guessing.md), [implementation/reference.md](implementation/reference.md) |
 | Look up a library name | [spec/std.md](spec/std.md) |
 | See what Ice must be able to do | [capabilities.md](capabilities.md) |

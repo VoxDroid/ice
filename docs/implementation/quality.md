@@ -56,7 +56,7 @@ Rivals are C (clang), Rust, Go, Izel and Blood, each if it can be installed for 
 
 ## 4. Definition of done for any task
 
-1. The behaviour matches the spec, or the spec is updated in the same commit.
+1. The behaviour matches the spec exactly.
 2. Tests cover success, failure and edges.
 3. `python tools/check_all.py` passes.
 4. `CHANGELOG.md` is updated if a user could notice.

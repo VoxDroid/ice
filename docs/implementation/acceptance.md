@@ -58,7 +58,8 @@ Every criterion is `pass`, `fail` or `n/a`, with proof in words: a command and i
 | Key | Question |
 |---|---|
 | `complete` | Does it do everything the item says, with nothing left as a stub, a `todo!` or a silent limitation? |
-| `spec` | Does it match the spec exactly? If the spec changed, is the change recorded and justified? |
+| `spec` | Does it match the spec exactly? |
+| `wall` | Did it touch only the files its card names, and decide nothing that the design leaves open? See [hard-wall.md](hard-wall.md). |
 | `grounded` | Is every name, number, format and claim taken from the spec, reference.md, a tool's output or a source? Pick five and trace each one. Is anything invented, assumed or left as "should work"? See [no-guessing.md](no-guessing.md). |
 | `tests` | Would the tests fail if the behaviour were wrong? Do they cover success, failure and edges? |
 | `safety` | Can any safe program now be accepted that breaks memory.md? Is every `unsafe` justified? |

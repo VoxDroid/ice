@@ -42,6 +42,34 @@ The Blood and Izel rows come from their documentation (E21, E24). The other rows
 | **Lisp** | Code that writes code | Derive rules, limited on purpose | 8.3 |
 | **Prolog** | Searching for solutions | `testing.explore` for small models. A library can do more. | 8.8 |
 
+## Weaknesses, and how Ice avoids them
+
+| Family | Often criticised for | Ice's answer | Item |
+|---|---|---|---|
+| C, C++ | Memory bugs, undefined behaviour, no standard package tool | No undefined behaviour in safe code, one tool | 3.17, 7.8 |
+| Zig | Memory safety is left to the programmer | Ownership is checked | 3.17 |
+| Rust | Lifetimes, long builds (E13), two kinds of function because of `async` | No lifetimes, cached bodies, lightweight tasks | 3.6, 7.9, 8.6 |
+| Blood | Checker accepts some unsafe programs (E25), stored views make its rules larger | Fewer rules, attacked before release | 11.3, 11.4 |
+| Izel | Unusual keywords, comparisons with different settings (E22) | Familiar words, seven benchmark rules | 1.5, 6.10 |
+| Go | Pauses of a collector, `nil`, repeated error checks | Ownership, `Option`, `?` | 4.7, 4.8 |
+| Java, C#, Kotlin | Memory use, start-up time, `null` | Native programs, `Option` | 2.12, 4.8 |
+| Swift | Hidden counting of references, weaker outside Apple | One visible counter per frozen structure, equal targets | 5.1, 9.12 |
+| Python, Ruby | Slow loops, errors only when run, hard to ship | Native code, checked before running, one file | 2.13, 6.1 |
+| JavaScript, TypeScript | Surprising conversions, many tools needed | No silent conversions, one tool | 2.2, 7.10 |
+| Haskell, OCaml, F# | Hard to predict memory use, steep start | Visible costs, familiar syntax, a guide | 3.4, 7.14 |
+| Erlang, Elixir | Slow calculations | Native code with cheap tasks | 8.6 |
+| Fortran, Julia, R, MATLAB | General programs are awkward, slow start or licence costs | One language for both, free | 7.4, 10.5 |
+| Ada, SPARK | Small community, wordy | Contracts without extra ceremony | 8.2 |
+| Shell | Errors go unnoticed, quoting mistakes | Failures must be handled, arguments are lists | 4.7, 7.4 |
+
+## What no language can escape
+
+Ice should be a good choice in every place above. It cannot be the best at everything at once, and saying so protects the project from false claims:
+
+- A language that checks more asks more of the writer than Python does in a ten-line script.
+- A young language has fewer libraries than an old one, whatever its design.
+- Languages that share a back end draw on simple loops.
+
 ## Left out on purpose
 
 No language can hold every feature, because some contradict each other. Ice gives these up:

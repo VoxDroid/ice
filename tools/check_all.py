@@ -6,6 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATES = [
     ("grammar and samples", [sys.executable, "tools/check_grammar.py"]),
+    ("design lock", [sys.executable, "tools/check_design.py"]),
     ("reviews and gate lock", [sys.executable, "tools/check_reviews.py"]),
     ("task cards", [sys.executable, "tools/check_tasks.py"]),
     ("gate script tests", [sys.executable, "-m", "unittest", "discover", "-q", "-s", "tools", "-p", "test_*.py"]),

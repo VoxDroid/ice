@@ -1,6 +1,6 @@
 # Standard library
 
-The exact names and signatures for 1.0. **If a function is not listed, it does not exist.** Adding one needs a line here in the same commit. `T?` below is short for `Option[T]` in this table only.
+The exact names and signatures for 1.0. **If a function is not listed, it does not exist.** Do not add one. `T?` below is short for `Option[T]` in this table only.
 
 Naming: `new` makes an empty value, `with_*` makes one with settings, `is_*` returns `Bool`, `to_*` makes a new value, `try_*` returns an `Option` or can fail where the plain name panics.
 
