@@ -1,11 +1,13 @@
 """Tests for the gate scripts. Run: python -m unittest discover tools -p "test_*.py" """
 import copy
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 
+import check_deps
 import check_design
 import check_reviews as reviews
 import check_tasks
@@ -96,6 +98,50 @@ class DesignTests(unittest.TestCase):
             self.assertEqual(run(), 1)
             self.assertEqual(run("--approve", "signed by the owner", str(root / "owner")), 0)
             self.assertEqual(run(), 0)
+
+
+class DependencyTests(unittest.TestCase):
+    def problems(self, crate, *dependencies):
+        """Check one workspace crate. A dependency is (name, kind), as cargo metadata reports it."""
+        package = {"id": "here", "name": crate, "dependencies": [{"name": n, "kind": k} for n, k in dependencies]}
+        outside = {"id": "elsewhere", "name": "rayon", "dependencies": [{"name": "either", "kind": None}]}
+        return check_deps.find_problems({"workspace_members": ["here"], "packages": [package, outside]})
+
+    def test_allowed_dependencies_pass(self):
+        self.assertEqual(self.problems("ice_cli", ("ice_driver", None), ("ice_rt", None)), [])
+        self.assertEqual(self.problems("ice_clif", ("cranelift-object", None), ("object", "build")), [])
+        self.assertEqual(self.problems("ice_syntax", ("ice_base", None), ("proptest", "dev"), ("rayon", "dev")), [])
+        self.assertEqual(self.problems("ice_rt", ("proptest", "dev")), [])
+
+    def test_forbidden_dependencies_are_named(self):
+        cases = [
+            ("ice_base", ("ice_syntax", None), "not below it"),
+            ("ice_base", ("ice_syntax", "dev"), "not below it"),
+            ("ice_base", ("ice_base", "dev"), "not below it"),
+            ("ice_driver", ("serde", None), "is not allowed"),
+            ("ice_driver", ("serde", "dev"), "is not allowed"),
+            ("ice_clif", ("cranelift", None), "is not allowed"),
+            ("ice_driver", ("insta", None), "only in [dev-dependencies]"),
+            ("ice_driver", ("proptest", "build"), "only in [dev-dependencies]"),
+            ("ice_rt", ("object", None), "only on the platform"),
+        ]
+        for crate, dependency, reason in cases:
+            with self.subTest(crate=crate, dependency=dependency):
+                found = self.problems(crate, dependency)
+                self.assertEqual(len(found), 1)
+                self.assertIn(reason, found[0])
+                self.assertIn(dependency[0], found[0])
+
+    def test_a_crate_outside_the_plan_is_found(self):
+        self.assertEqual(self.problems("ice_magic"), ["ice_magic is not a crate in compiler.md section 1"])
+
+    def test_the_lists_match_the_design(self):
+        text = (check_deps.ROOT / "docs/implementation/compiler.md").read_text(encoding="utf-8")
+        section = text.split("## 1. Crates")[1].split("## 2.")[0]
+        self.assertEqual(re.findall(r"^\| `(ice_\w+)` \|", section, re.M), check_deps.ORDER)
+        normal, tests = re.search(r"\*\*Allowed dependencies:\*\* (.*?) and, for tests, (.*?)\.", section).groups()
+        self.assertEqual(re.findall(r"`([^`]+)`", normal), check_deps.ALLOWED)
+        self.assertEqual(re.findall(r"`([^`]+)`", normal + tests), check_deps.ALLOWED_IN_TESTS)
 
 
 if __name__ == "__main__":
