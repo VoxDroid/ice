@@ -110,7 +110,7 @@ impl Painter<'_> {
 
         self.out.push_str(&" ".repeat(widest + 1));
         self.paint(BLUE, "-->");
-        let _ = writeln!(self.out, " {}:{line}:{column}", file.path());
+        let _ = writeln!(self.out, " {}:{line}:{column}", visible(file.path()));
         self.gutter(widest, "", "");
         let mut last = None;
         for mark in marks {
@@ -165,7 +165,10 @@ impl Painter<'_> {
 
 /// One mark for a place in one line, two for a place over several lines.
 fn marks<'a>(file: &File, label: &'a Label, main: bool) -> Vec<Mark<'a>> {
-    let (start, end) = (file.position(label.span.start), file.position(label.span.end));
+    let Span { start, end, .. } = label.span;
+    // A place that ends with a line break does not reach into the next line.
+    let ends_line = end > start && file.text().as_bytes()[end as usize - 1] == b'\n';
+    let (start, end) = (file.position(start), file.position(end - u32::from(ends_line)));
     let mark = |line, start, end, message| Mark { line, start, end, main, message };
     let (from, to) = (start.column as usize - 1, end.column as usize - 1);
     if start.line == end.line {
@@ -179,7 +182,7 @@ fn marks<'a>(file: &File, label: &'a Label, main: bool) -> Vec<Mark<'a>> {
 fn shown_code(line: &str) -> String {
     let show = |char: char| match char {
         '\t' => "    ".to_string(),
-        _ if char.is_control() => char::REPLACEMENT_CHARACTER.to_string(),
+        _ if is_hidden(char) => char::REPLACEMENT_CHARACTER.to_string(),
         _ => char.to_string(),
     };
     line.chars().map(show).collect()
@@ -191,14 +194,24 @@ fn shown_width(line: &str, start: usize, end: usize) -> usize {
     characters.map(|char| if char == '\t' { 4 } else { 1 }).sum()
 }
 
+/// Whether a character has no picture of its own and may change how the text around it is shown: control
+/// characters, zero-width characters, and marks for the direction of text.
+fn is_hidden(char: char) -> bool {
+    char.is_control()
+        || matches!(
+            char,
+            '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{FEFF}' | '\u{0E0000}'..='\u{0E007F}'
+        )
+        || matches!(char, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}')
+        || matches!(char, '\u{FFF9}'..='\u{FFFB}')
+}
+
 /// Text of a message, with characters that cannot be seen written as `\u{...}`.
 fn visible(text: &str) -> String {
     let show = |char: char| {
-        if matches!(char, '"' | '\'' | '\\') || char.escape_debug().len() == 1 {
-            char.to_string()
-        } else {
-            char.escape_unicode().to_string()
-        }
+        // Spaces that look like the normal one are shown too, or nobody could find them.
+        let unseen = is_hidden(char) || (char.is_whitespace() && char != ' ');
+        if unseen { char.escape_unicode().to_string() } else { char.to_string() }
     };
     text.chars().map(show).collect()
 }

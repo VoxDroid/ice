@@ -292,3 +292,45 @@ fn a_closed_output_is_an_error() {
     let result = render(&[error(None)], &FileTable::default(), Format::Plain, &mut full);
     assert!(result.is_err());
 }
+
+#[test]
+fn hidden_characters_never_reach_the_terminal() {
+    let hidden = "\u{202A}\u{202E}\u{2066}\u{2069}\u{200B}\u{200F}\u{2028}\u{FEFF}\u{7F}\u{9B}";
+    let example = Example::new(&[&format!("a{hidden}b")]);
+    let mut diagnostic = error(Some(example.label(0, 1, "b", hidden)));
+    diagnostic.message = hidden.to_string();
+    diagnostic.help = Some(hidden.to_string());
+    let shown = example.show(&[diagnostic], Format::Plain);
+    assert!(shown.chars().all(|char| char == '\n' || !hidden.contains(char)), "{shown:?}");
+    assert!(shown.contains(&format!(
+        " 1 | a{}b\n   | {}^ ",
+        "\u{FFFD}".repeat(10),
+        " ".repeat(11)
+    )));
+    assert_eq!(shown.matches("\\u{202e}").count(), 3);
+
+    let mut files = FileTable::default();
+    let file = files.add("a\x1b[2J.icy", b"x".to_vec()).expect("a good file");
+    let span = Span { file, start: 0, end: 1 };
+    let mut out = Vec::new();
+    let place = Some(Label { span, message: String::new() });
+    render(&[error(place)], &files, Format::Plain, &mut out).expect("memory can be written");
+    assert!(!out.contains(&0x1b));
+}
+
+#[test]
+fn accents_stay_as_they_are() {
+    let mut diagnostic = error(None);
+    diagnostic.message = "cafe\u{301} \u{A0}".to_string();
+    let shown = Example::new(&[]).show(&[diagnostic], Format::Plain);
+    assert_eq!(shown, "error[E0301]: cafe\u{301} \\u{a0}\n");
+}
+
+#[test]
+fn a_line_break_at_the_end_marks_nothing_more() {
+    let wanted = ["   |", " 1 | ab", "   | ^^ main", "   |"];
+    assert_eq!(block(&["ab\ncd\n"], (0, 0, "ab\n"), &[]), wanted);
+    assert_eq!(block(&["ab\r\ncd\n"], (0, 0, "ab\r\n"), &[]), wanted);
+    let two = block(&["ab\ncd\nef"], (0, 0, "b\ncd\n"), &[]);
+    assert_eq!(two, ["   |", " 1 | ab", "   |  ^", " 2 | cd", "   | ^^ main", "   |"]);
+}

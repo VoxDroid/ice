@@ -77,8 +77,7 @@ impl File {
     pub fn line(&self, number: u32) -> &str {
         let start = self.line_starts[number as usize - 1] as usize;
         let rest = &self.text[start..];
-        let line = rest.split_once('\n').map_or(rest, |(line, _)| line);
-        line.strip_suffix('\r').unwrap_or(line)
+        rest.split_once('\n').map_or(rest, |(line, _)| line.strip_suffix('\r').unwrap_or(line))
     }
 
     /// The line and column of a byte. A byte inside a character counts as the next one, a byte of a
@@ -88,8 +87,9 @@ impl File {
         let line = self.line_starts.partition_point(|&start| start <= byte);
         let inside = (byte - self.line_starts[line - 1]) as usize;
         let line = small(line);
-        let before = self.line(line).char_indices().take_while(|&(at, _)| at < inside).count();
-        Position { line, column: small(before + 1) }
+        let text = self.line(line);
+        let before = &text[..text.ceil_char_boundary(inside)];
+        Position { line, column: small(before.chars().count() + 1) }
     }
 }
 
@@ -100,7 +100,8 @@ pub struct FileTable {
 }
 
 impl FileTable {
-    /// Adds a file. The path is only used for messages.
+    /// Adds a file. The path is only used for messages, which show it as it is given here. So it must be
+    /// relative and use `/` on every system.
     ///
     /// # Errors
     ///
@@ -156,6 +157,7 @@ mod tests {
         assert_eq!(positions("\n\n"), ["1:1", "2:1", "3:1"]);
         // A lone `\r` is an ordinary character.
         assert_eq!(positions("a\rb"), ["1:1", "1:2", "1:3", "1:4"]);
+        assert_eq!(positions("a\r"), ["1:1", "1:2", "1:3"]);
     }
 
     #[test]
