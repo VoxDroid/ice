@@ -1,51 +1,36 @@
 item = "0.9"
-commit = "501170289e25f5a5e4533f12497648c1620abdaa"
+commit = "b705fb115ab466056e748c0601d159d073556f73"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 0.8 and 0.9"
-verdict = "reject"
+reviewer = "Sonnet 5.6, fifth fresh reviewer"
+verdict = "accept"
 gates_passed = true
-broke_on_purpose = "Changed 'Ok(expected) if expected == actual' to 'Ok(_)' in ui.rs: every_mistake_is_reported failed at line 185. Restored."
+broke_on_purpose = "Made the leftover .stderr check never fire (every_mistake_is_reported failed) and stopped normalising the expected file (matching_output_passes failed). Both restored."
 
 [[attacks]]
-tried = "Added tests/ui/bad.icy holding byte 0xFF with bad.stderr and ran cargo test -p ice_cli --test ui"
-result = "snapshots_match panicked at ui.rs:77 'the test can be read: InvalidData'; ice check was never run"
+tried = "ICE_UPDATE=1 with a new cli/new.args; then CI=1 ICE_UPDATE=1; then check_all.py with ICE_UPDATE=1"
+result = "new.stderr was written with the two error lines; the CI run failed with 'must not be set in CI' and wrote nothing; check_all refused with exit 2"
 
 [[attacks]]
-tried = "Ran the ui test with CI=1 ICE_UPDATE=1"
-result = "Failed with 'ICE_UPDATE must not be set in CI' and git status stayed clean"
+tried = "Added 'tests/ui/a b/sp ace.icy' with CRLF text and a CRLF .stderr"
+result = "snapshots_match passed: ice check ran on the file and line ends were normalised"
 
 [[attacks]]
-tried = "Added a case in a hidden folder, a leftover x.stderr and a help case with an empty .stderr"
-result = "Missing and leftover files reported; hidden-folder case ran; the empty expectation passed"
+tried = "Added cli/Up.ARGS and cli/x.stderr without a test"
+result = "Both reported: 'unknown kind of file' and 'no test belongs to this file'"
 
 [[attacks]]
-tried = "Ran ICE_UPDATE=1 with a new cli/new.args"
-result = "new.stderr written with the two lines of the unknown-command error; 7 tests passed"
+tried = "Added cli/bom.args that starts with a byte order mark"
+result = "Reported as different, with the invisible character in the actual output; nothing passed wrongly"
 
 [criteria]
-complete = "fail: an .icy that is not valid UTF-8 cannot be run, the runner panics before ice check"
-spec = "fail: the card says to run ice check on each tests/ui/NAME.icy; reference.md E0007 cases cannot be snapshots"
-wall = "pass: git show --stat of 3925243 and 08d19e9 lists only ui.rs and tests/ui files"
-grounded = "pass: traced ICE_UPDATE, CI, $DIR, ice check and NAME.args to the 0.9 card and .stderr to quality.md section 2"
-tests = "fail: match, difference, missing and leftover are covered, but no case has a non-UTF-8 .icy"
+complete = "pass: runs ice check for .icy and ice melt via .args, ICE_UPDATE writes, CRLF and $DIR replaced, leftovers are errors"
+spec = "pass: matches card 0.9 and the snapshot row of quality.md section 2"
+wall = "pass: b705fb1 and earlier 0.9 work changed only ui.rs and tests/ui, the files the card names"
+grounded = "pass: traced ICE_UPDATE, CI, $DIR, ice check, NAME.args and ice melt to the 0.9 card"
+tests = "pass: match, difference, missing and leftover are tested; two deliberate breaks were each caught"
 safety = "n/a: test runner only, no compiler or runtime code"
-errors = "fail: a non-UTF-8 .icy gives a panic that does not name the file"
+errors = "pass: each bad case added was reported with its file name"
 simple = "pass: read ui.rs; small functions, no dead code or unused option seen"
-speed = "pass: the seven ui tests finished in 0.02s and no speed claim is made"
-docs = "pass: the module comment in ui.rs matches what the update and CI runs did"
-honest = "pass: the removed lines of 08d19e9 were replaced by stricter normalising; no snapshot weakened"
-
-[[findings]]
-level = "major"
-text = "run_case reads every case with read_to_string (ui.rs:77), also .icy whose text is not used. A .icy with byte 0xFF panics without naming the file, so E0007 cannot be tested. Read text only for .args."
-open = true
-
-[[findings]]
-level = "minor"
-text = "Only stderr is compared: a case with an empty .stderr passes whatever the exit status, even a silent crash."
-open = true
-
-[[findings]]
-level = "minor"
-text = "Path separators after $DIR are not normalised (normalise replaces only the folder name), so output with a path would differ on Windows."
-open = true
+speed = "pass: the ten ui tests finished in 0.02s and no speed claim is made"
+docs = "pass: the module comment in ui.rs matches what the update run did"
+honest = "pass: check_all passed with 100% coverage; no snapshot or assertion was weakened"

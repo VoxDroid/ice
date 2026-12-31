@@ -1,57 +1,67 @@
 item = "0.8"
-commit = "71eccba0e54eb6b537b8af6656206013385ad12d"
+commit = "b705fb115ab466056e748c0601d159d073556f73"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, fourth fresh reviewer"
+reviewer = "Sonnet 5.6, fifth fresh reviewer"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = "Replaced the anchor check in check_docs.py with 'elif False': 3 subtests of test_each_mistake_is_found_with_its_line failed. Restored."
+broke_on_purpose = "Turned 'target not in known or' into 'and' (5 subtests failed) and 'opened <= ' into '<' in check_reviews.py (reopen test failed); removing --exclude-standard or --others from main() left all 23 tests passing. All restored."
 
 [[attacks]]
-tried = "Scratch clone: tick 0.8 and 0.9, reopen 0.9 with '## 0.9 Reopened after the audit', run next_task.py, then tick gate 0.10 with an accept verdict"
-result = "next_task said only blocked items are left and to ask the owner; check_reviews exit 0 with the gate ticked and 0.9 still open"
+tried = "Scratch clone: tick 0.8 and 0.9, reopen 0.9 with a 'Reopened' heading, run next_task.py, tick gate 0.10, then tick 0.9 again with the old verdict"
+result = "The gate tick is refused (rc 1), next_task.py offers 0.9, and the old verdict is refused; fix plus new verdict then passes"
 
 [[attacks]]
-tried = "Scratch clone: after reopening 0.9, tick it again with the old verdict and no code change"
-result = "check_reviews exit 0, '9/199 items done, 3 reviews valid'"
+tried = "Scratch clone: commit the 0.8 tick on a build branch, a CHECKLIST.md text commit on a second branch, one more commit, then merge with a merge commit"
+result = "check_reviews reports '0.8: z.txt changed after the review' although z.txt was committed after a valid tick (fails closed)"
 
 [[attacks]]
-tried = "find_problems on: a fence indented 5 spaces in a nested list; '> ## A' then '## A' with [x](#a-1); raw <a title=\"`\" href=\"missing.md\" name=\"`\">; ?plain=1; fences, E0002-E0003"
-result = "Nested fence rejected; #a-1 reported missing; the raw HTML link to missing.md passed unnoticed; the other samples were reported or passed rightly"
+tried = "find_problems on fences with a space or ++, headings in a quote, E1-E9, x_E0999_, raw HTML links, deep indents; a link into the ignored target folder"
+result = "Mistakes reported with line and advice; ignored target rejected; '``` sh' rejected; a link to a quoted heading reported missing"
 
 [criteria]
-complete = "pass: compared each rule of card 0.8 with check_docs.py; each has a sample in DocumentTests and check_all.py runs it"
-spec = "pass: card rules match the script; the only differences seen are stricter or exotic (see minor findings)"
-wall = "pass: git show --stat of 71eccba and abe69ad lists card files, ui.rs for 0.9, test_tools.py and gates.lock"
-grounded = "pass: traced E to evidence.md, D to decisions.md, reference.md section 2, memory.md section 11 and as-built.md to the card"
-tests = "pass: breaking the anchor check failed 3 subtests; 22 DocumentTests and the gate tests passed in check_all"
+complete = "fail: the card's Test line asks for one good and one bad sample per rule; the tracked-or-not-ignored rule has none"
+spec = "pass: read check_docs.py against each rule of card 0.8; only stricter or exotic differences (minor findings)"
+wall = "pass: changes outside the card's files (check_reviews.py logic, next_task.py) are check bug fixes, allowed by acceptance.md with relock reasons"
+grounded = "pass: traced E and D tables, reference.md section 2, memory.md section 11 and as-built.md to the card"
+tests = "fail: removing --exclude-standard or --others from check_docs.main() leaves all 23 script tests passing"
 safety = "n/a: document and gate scripts only, no compiler or runtime code"
-errors = "pass: every attack gave file, line and advice and no traceback was seen"
+errors = "pass: every attack gave file, line and advice; no traceback was seen"
 simple = "pass: read check_docs.py and check_reviews.py; small functions, no unused option seen"
-speed = "pass: the document gate finished within the normal gate run and no speed claim is made"
-docs = "fail: acceptance.md says a failed recheck keeps the phase open, but the scripts allow the gate tick and next_task.py hides the item"
-honest = "pass: check_all passed; the diffs of abe69ad and 71eccba add checks and tests, with a relock reason"
+speed = "pass: the 23 script tests ran in 10s and the document gate at once; no speed claim is made"
+docs = "pass: the reopening steps in acceptance.md now behave as written in the scratch clone"
+honest = "pass: check_all passed; the one removed bad sample (indented fence) follows the card, which allows any spaces"
 
 [[findings]]
 level = "major"
-text = "After the documented reopening (heading with 'reopened' in blockers.md): check_order lets the phase gate be newly ticked while the reopened item is open (exit 0), and next_task.py treats the item as blocked, never offers it and says to ask the owner."
+text = "No test covers the rule that a link target must be tracked, or new and not ignored. That rule lives in check_docs.main(), which no test calls, although the card asks for a good and a bad sample for each rule. Reproduce: delete '--exclude-standard' from the git ls-files command in tools/check_docs.py; all 23 script tests and check_docs.py still pass, and a link to an ignored file (target/x) would then be accepted. The behaviour itself is right today."
 open = true
 
 [[findings]]
 level = "minor"
-text = "A reopened box can be ticked again with the old verdict when no file changed between (check_reviews exit 0)."
+text = "A fence such as '``` sh' or '```c++' is rejected: the card allows spaces and one word, and the message says 'at most one word after it' although there is one."
 open = true
 
 [[findings]]
 level = "minor"
-text = "A code fence indented 4 or more spaces (nested list) is rejected, although the card says a fence line has only spaces before the backticks."
+text = "A heading inside '>' is not counted for anchors, so a right link to #b, or to #a-1 after a quoted 'A', is reported as missing."
 open = true
 
 [[findings]]
 level = "minor"
-text = "A heading inside '>' is not counted when anchors are numbered, so a right link to #a-1 is reported; %20 links to files with a space are reported too."
+text = "When main and the build branch both have new commits and main changed CHECKLIST.md, the merge commit makes check_reviews report later files as changed after an old review. History is read as one line, not by ancestry."
 open = true
 
 [[findings]]
 level = "minor"
-text = "Backticks inside raw HTML attributes are read as inline code and hide an href to a missing file."
+text = "A 'Reopened' heading for an item that was never accepted lets the phase gate be ticked over it (check_reviews rc 0). The documented steps do not add that heading for such an item."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Backticks inside raw HTML attributes are read as inline code and hide an href to a missing file (find_problems returns nothing)."
+open = true
+
+[[findings]]
+level = "minor"
+text = "check_reviews.py lets a gate close with one item in 'rechecked', while acceptance.md asks for five, or all if the phase has fewer."
 open = true
