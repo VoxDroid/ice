@@ -167,7 +167,7 @@ impl Painter<'_> {
 fn marks<'a>(file: &File, label: &'a Label, main: bool) -> Vec<Mark<'a>> {
     let Span { start, end, .. } = label.span;
     // A place that ends with a line break does not reach into the next line.
-    let ends_line = end > start && file.text().as_bytes()[end as usize - 1] == b'\n';
+    let ends_line = end > start && file.text().as_bytes().get(end as usize - 1) == Some(&b'\n');
     let (start, end) = (file.position(start), file.position(end - u32::from(ends_line)));
     let mark = |line, start, end, message| Mark { line, start, end, main, message };
     let (from, to) = (start.column as usize - 1, end.column as usize - 1);
@@ -197,13 +197,25 @@ fn shown_width(line: &str, start: usize, end: usize) -> usize {
 /// Whether a character has no picture of its own and may change how the text around it is shown: control
 /// characters, zero-width characters, and marks for the direction of text.
 fn is_hidden(char: char) -> bool {
-    char.is_control()
-        || matches!(
-            char,
-            '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{FEFF}' | '\u{0E0000}'..='\u{0E007F}'
-        )
-        || matches!(char, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}')
-        || matches!(char, '\u{FFF9}'..='\u{FFFB}')
+    const RANGES: &[(char, char)] = &[
+        ('\u{AD}', '\u{AD}'),
+        ('\u{34F}', '\u{34F}'),
+        ('\u{61C}', '\u{61C}'),
+        ('\u{115F}', '\u{1160}'),
+        ('\u{17B4}', '\u{17B5}'),
+        ('\u{180B}', '\u{180F}'),
+        ('\u{200B}', '\u{200F}'),
+        ('\u{2028}', '\u{202E}'),
+        ('\u{2060}', '\u{206F}'),
+        ('\u{3164}', '\u{3164}'),
+        ('\u{FE00}', '\u{FE0F}'),
+        ('\u{FEFF}', '\u{FEFF}'),
+        ('\u{FFA0}', '\u{FFA0}'),
+        ('\u{FFF9}', '\u{FFFB}'),
+        ('\u{1D173}', '\u{1D17A}'),
+        ('\u{0E0000}', '\u{0E0FFF}'),
+    ];
+    char.is_control() || RANGES.iter().any(|&(first, last)| (first..=last).contains(&char))
 }
 
 /// Text of a message, with characters that cannot be seen written as `\u{...}`.
@@ -230,15 +242,16 @@ fn json(diagnostic: &Diagnostic, files: &FileTable) -> String {
         .iter()
         .map(|label| {
             let (file, (line, column)) = json_place(Some(label.span), files);
-            let message = json_text(&label.message);
+            let message = json_text(&visible(&label.message));
             format!(r#"{{"message":{message},"file":{file},"line":{line},"column":{column}}}"#)
         })
         .collect();
-    let help = diagnostic.help.as_deref().map_or("null".to_string(), json_text);
+    let help =
+        diagnostic.help.as_deref().map_or("null".to_string(), |help| json_text(&visible(help)));
     format!(
         r#"{{"code":"{}","level":"{level}","message":{},"file":{file},"line":{},"column":{},"end_line":{end_line},"end_column":{end_column},"labels":[{}],"help":{help}}}"#,
         diagnostic.code.number(),
-        json_text(&diagnostic.message),
+        json_text(&visible(&diagnostic.message)),
         start.0,
         start.1,
         labels.join(","),
@@ -264,8 +277,11 @@ fn json_text(text: &str) -> String {
     for char in text.chars() {
         match char {
             '"' | '\\' => out.extend(['\\', char]),
-            _ if char.is_control() => {
-                let _ = write!(out, "\\u{:04x}", char as u32);
+            // The value stays the same, but it cannot control a terminal. Large characters take two units.
+            _ if is_hidden(char) => {
+                for unit in char.encode_utf16(&mut [0; 2]) {
+                    let _ = write!(out, "\\u{unit:04x}");
+                }
             }
             _ => out.push(char),
         }

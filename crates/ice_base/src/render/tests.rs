@@ -277,9 +277,9 @@ fn json_can_be_read_back() {
     assert_eq!(
         read,
         [
-            "<code=E0301 level=error message=a \"quote\", a \\, a \n and é\u{7f} file=src/main.icy \
+            "<code=E0301 level=error message=a \"quote\", a \\, a \\u{a} and é\\u{7f} file=src/main.icy \
              line=1 column=1 end_line=2 end_column=4 labels=[<message=b here file=src/b.icy line=1 column=1> \
-             <message= file=src/main.icy line=2 column=9>] help=do\tthis>",
+             <message= file=src/main.icy line=2 column=9>] help=do\\u{9}this>",
             "<code=W0004 level=warning message=wrong file=null line=null column=null end_line=null \
              end_column=null labels=[] help=null>",
         ]
@@ -300,6 +300,9 @@ fn hidden_characters_never_reach_the_terminal() {
     let mut diagnostic = error(Some(example.label(0, 1, "b", hidden)));
     diagnostic.message = hidden.to_string();
     diagnostic.help = Some(hidden.to_string());
+    let json = example.show(&[diagnostic.clone()], Format::Json);
+    assert!(json.chars().all(|char| char == '\n' || !hidden.contains(char)), "{json:?}");
+    assert_eq!(json.matches("\\\\u{202e}").count(), 2);
     let shown = example.show(&[diagnostic], Format::Plain);
     assert!(shown.chars().all(|char| char == '\n' || !hidden.contains(char)), "{shown:?}");
     assert!(shown.contains(&format!(
@@ -314,7 +317,9 @@ fn hidden_characters_never_reach_the_terminal() {
     let span = Span { file, start: 0, end: 1 };
     let mut out = Vec::new();
     let place = Some(Label { span, message: String::new() });
-    render(&[error(place)], &files, Format::Plain, &mut out).expect("memory can be written");
+    render(&[error(place.clone())], &files, Format::Plain, &mut out)
+        .expect("memory can be written");
+    render(&[error(place)], &files, Format::Json, &mut out).expect("memory can be written");
     assert!(!out.contains(&0x1b));
 }
 
@@ -333,4 +338,25 @@ fn a_line_break_at_the_end_marks_nothing_more() {
     assert_eq!(block(&["ab\r\ncd\n"], (0, 0, "ab\r\n"), &[]), wanted);
     let two = block(&["ab\ncd\nef"], (0, 0, "b\ncd\n"), &[]);
     assert_eq!(two, ["   |", " 1 | ab", "   |  ^", " 2 | cd", "   | ^^ main", "   |"]);
+}
+
+#[test]
+fn hidden_characters_in_a_path_keep_their_value_in_json() {
+    let mut files = FileTable::default();
+    let path = "a\u{202E}\u{0E0001}.icy";
+    let file = files.add(path, Vec::new()).expect("a good file");
+    let place = Some(Label { span: Span { file, start: 0, end: 0 }, message: String::new() });
+    let mut out = Vec::new();
+    render(&[error(place)], &files, Format::Json, &mut out).expect("memory can be written");
+    let json = String::from_utf8(out).expect("messages are UTF-8");
+    assert!(json.contains(r#""file":"a\u202e\udb40\udc01.icy""#), "{json}");
+}
+
+#[test]
+fn a_place_after_the_text_is_shown_at_its_end() {
+    let example = Example::new(&["ab"]);
+    let mut place = example.label(0, 1, "b", "main");
+    place.span.end = 10;
+    let shown = example.show(&[error(Some(place))], Format::Plain);
+    assert!(shown.ends_with(" 1 | ab\n   |  ^ main\n   |\n"), "{shown}");
 }

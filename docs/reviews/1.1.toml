@@ -1,42 +1,38 @@
+# Copy to docs/reviews/<item id>.toml, for example 3.8.toml. Rules: docs/implementation/acceptance.md
 item = "1.1"
-commit = "e7903fee65223bf2996d927fbb718cb6f2fdeaba"
+commit = "9215b63f37bef3cfffd3d5ae82f0d8414ca088c2"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 1.1 and 1.2"
+reviewer = "Sonnet 5.6, second reviewer of 1.1 and 1.2"
 verdict = "accept"
 gates_passed = true
-broke_on_purpose = """Removed strip_suffix of the carriage return in File::line: file::tests::both_line_breaks_end_a_line and lines_have_no_line_break failed (23 passed, 2 failed). Restored."""
+broke_on_purpose = """In File::position changed ceil_char_boundary to floor_char_boundary: file::tests::columns_count_characters failed (27 passed, 1 failed). Restored with git checkout."""
 
 [[attacks]]
-tried = '''Temporary test: byte order mark, CRLF, tabs, 2/3/4-byte characters, a place over several lines'''
-result = '''Correct lines and columns; the mark is not counted'''
+tried = '''Temporary release test: File::position against a naive reference on 20,000 random texts of 1 to 4 byte characters, CR, LF, tab and byte order mark, every byte and two past the end'''
+result = '''273,575 positions agree, no panic'''
 
 [[attacks]]
-tried = '''16 MiB class input: 1,600,000 lines, then one line of 1 MiB and of 16 MiB with many position lookups (release)'''
-result = '''Many lines: load 22 ms, 10,000 JSON messages 11 ms. One 1 MiB line: 10,000 JSON messages 9.2 s. One 16 MiB line: 100 messages 1.5 s'''
+tried = '''16 MiB of line breaks; one 16 MiB line of 2 byte characters with 100 lookups; one 1 MiB line with 10,000 JSON and plain messages'''
+result = '''16,777,217 lines loaded in 174 ms; 100 lookups 98 ms; 10,000 messages on the 1 MiB line: JSON 1.3 s, plain 1.8 s'''
 
 [[attacks]]
-tried = '''Spans that end just after a line break, empty spans at the end of a text, a span at column after a multi-byte character'''
-result = '''No panic; positions clamp and count characters'''
+tried = '''1,000,000 names, the empty name, composed and decomposed accents; a byte order mark in a file of exactly 16 MiB and of 16 MiB plus one byte'''
+result = '''1,000,000 names in 423 ms, all distinct texts stay apart; exactly 16 MiB accepted, one byte more gives TooLarge'''
 
 [criteria]
-complete = '''pass: FileId, Span, FileTable::add and get, File::position and line, Name and Interner, FileError for UTF-8 and size, byte order mark removal (file.rs, name.rs, span.rs)'''
-spec = '''pass: MAX_FILE_SIZE is 16 MiB (reference.md section 1); columns count characters and spans bytes (section 3, card); exactly 16 MiB is accepted and one more byte refused'''
-wall = '''pass: the commit 6b35dd3 adds lib, file, span and name in crates/ice_base/src plus the crate manifest; no design choice found'''
-grounded = '''pass: traced 16 MiB (reference 1), E0007 and E0009 (reference 2), columns from 1 (reference 3), Name(u32) and FileId(u32) (card)'''
-tests = '''pass: tests cover 1 to 4 byte characters, CRLF, empty file, no final newline, end position, 100,000 names, both refusals; breaking line() failed two tests'''
-safety = '''n/a: no unsafe code and no part of the ownership rules is in ice_base'''
-errors = '''pass: bad bytes and large files give FileError, never a panic; position(u32::MAX) clamps'''
-simple = '''pass: line start table with binary search, one HashMap interner; nothing unused seen'''
-speed = '''pass: loading is one pass; a lookup is a binary search plus the length of that line, which only matters for very long lines (see finding)'''
-docs = '''pass: doc comments match the behaviour seen; nothing user visible for the changelog'''
-honest = '''pass: no gate, snapshot or checklist text changed by commit 6b35dd3 (git log --stat shows only crates/ice_base)'''
+complete = '''pass: FileId, Span{file,start,end}, FileTable::add/get, File::position/line, Name(u32) with Interner, FileError for size and UTF-8, byte order mark removed (file.rs, name.rs, span.rs); no todo or stub'''
+spec = '''pass: MAX_FILE_SIZE is 16 MiB (reference.md section 1), columns from 1 count characters and spans bytes (section 3 and card), \r is not part of a line before \n'''
+wall = '''pass: only file.rs, name.rs, span.rs, lib.rs of the card; commit 21cb18f changes file.rs, render.rs and its tests; no design choice found'''
+grounded = '''pass: traced 16 MiB (reference.md 1), E0007 and E0009 (reference.md 2), columns from 1 (reference.md 3), FileId(u32) and Name(u32) (card)'''
+tests = '''pass: 1 to 4 byte characters, CRLF, lone CR, empty file, no final newline, end position, 100,000 names, both refusals; breaking position failed a test'''
+safety = '''n/a: no unsafe code and no ownership rule lives in ice_base'''
+errors = '''pass: bad bytes and large files give FileError; position(u32::MAX) clamps to the end; no panic in 273,575 lookups'''
+simple = '''pass: line start table with binary search and one HashMap interner; nothing unused seen in the four files'''
+speed = '''pass: loading is one pass; a lookup is a binary search plus work over one line, timings in the second attack'''
+docs = '''pass: doc comments on position and line match what the brute force test observed; nothing user visible for CHANGELOG.md'''
+honest = '''pass: git log --stat of 21cb18f touches only crates/ice_base; check_all.py passed with 100% coverage and unchanged locks'''
 
 [[findings]]
 level = "minor"
-text = '''File::position is linear in the length of the line (line() searches from the line start, then chars are counted). One line of 1 MiB with 10,000 messages written as JSON takes 9.2 s in release; a 16 MiB line extrapolates to minutes. Reproduce: add vec![b'a'; 1<<20], render 10,000 diagnostics with Format::Json.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''From reading File::line: a lone carriage return at the very end of a file without a newline is stripped from the line, though the test says a lone one is an ordinary character. For the text a CR, position(2) is column 2, not 3.'''
+text = '''File::position is still linear in the length of its line (line() searches for the end of the line, then characters are counted). Much faster than before, but 100 lookups in a 16 MiB line take 98 ms, so 10,000 JSON messages there would take about 20 s. Exotic input.'''
 open = true

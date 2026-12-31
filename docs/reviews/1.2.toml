@@ -1,61 +1,53 @@
+# Copy to docs/reviews/<item id>.toml, for example 3.8.toml. Rules: docs/implementation/acceptance.md
 item = "1.2"
-commit = "e7903fee65223bf2996d927fbb718cb6f2fdeaba"
+commit = "9215b63f37bef3cfffd3d5ae82f0d8414ca088c2"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 1.1 and 1.2"
+reviewer = "Sonnet 5.6, second reviewer of 1.1 and 1.2"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = """Removed diagnostics.dedup() in Sink::finish: diagnostic::tests::the_order_of_adding_does_not_matter failed (24 passed, 1 failed). Restored."""
+broke_on_purpose = """In render.rs marks() removed the ends_line rule: render::tests::a_line_break_at_the_end_marks_nothing_more failed (27 passed, 1 failed). Restored with git checkout."""
 
 [[attacks]]
-tried = '''Lexed a file with U+202E through ice_syntax and rendered the E0008 message as plain text, also a text line with U+202E, U+2066, U+200B, U+2028'''
-result = '''The line of code contains the raw direction and invisible characters; only help and message text is escaped'''
+tried = '''Temporary test: message and help `unexpected character `X`` with U+200B, U+202E, U+00A0, rendered Plain and Json, path holding U+202E'''
+result = '''Plain writes \u{200b}; Json writes the raw characters in "message", "help" and "file"'''
 
 [[attacks]]
-tried = '''Labels in three files, three labels at one place, a place over several lines with tabs and CRLF, a file path with ESC, message with combining mark'''
-result = '''Layout correct; the path after --> is written with a raw ESC; a combining accent is written as \u{301}'''
+tried = '''Every span (start, end) with start and end from 0 to the length, also reversed and inside characters, on six texts with CRLF, lone CR, tabs, wide characters and a byte order mark, Plain and Json'''
+result = '''516 spans, no panic'''
 
 [[attacks]]
-tried = '''JSON output read with Python json module, with ESC, newline, U+202E in texts and ESC in a path'''
-result = '''Parses; keys in the order of reference.md; values round trip'''
-
-[[attacks]]
-tried = '''16 MiB and 10,000 messages, release'''
-result = '''Sort 100 us, plain output fast for normal lines; one 16 MiB line gives 1,044,385,451 bytes of plain output in 29.9 s'''
+tried = '''A span with end 10 in a text of 2 bytes, and invisible characters U+034F, U+115F, U+3164, U+FE0F, U+180B, U+1D173, U+E0100 in a message'''
+result = '''Json clamps, Plain panics at render.rs:170 (index out of bounds); those invisible characters are written raw'''
 
 [criteria]
-complete = '''pass: Code enum with all codes of both tables, Diagnostic, file errors to messages, Sink, three writers'''
-spec = '''fail: reference.md section 3 says control characters in a line of code are shown as U+FFFD so a program cannot control the terminal; shown_code replaces only char.is_control(), so text-direction controls are written raw (render.rs shown_code)'''
-wall = '''pass: diagnostic.rs and render.rs as the card names, with the Code enum split into code.rs and the tests into render/tests.rs; no design choice found'''
-grounded = '''pass: traced 50 and 'and N more' (reference 1), colours ESC[1;31m, 1;33m, 1;36m, 34m and JSON key order (reference 3), the codes (test reads both tables)'''
-tests = '''pass: exact outputs for the listed cases, JSON read back, both tables compared; breaking dedup failed a test. No test has a direction control in a line of code'''
+complete = '''pass: Code enum with level and number, Diagnostic, bad_file, Sink with sort and dedup, 50 message limit in render, plain, coloured and JSON writers'''
+spec = '''fail: reference.md section 3 says characters that cannot be seen are written as \u{...} in every message; render.rs json() passes message, help and label messages to json_text without visible()'''
+wall = '''pass: diagnostic.rs, render.rs as the card names, plus code.rs and render/tests.rs split off; no design choice found'''
+grounded = '''pass: traced 50 and `and N more` (reference.md 1), colour numbers, JSON key order and gutter rules (section 3), codes (test reads both tables)'''
+tests = '''fail: hidden_characters_never_reach_the_terminal renders Format::Plain only; no test covers hidden characters in a JSON message, so the gap passes'''
 safety = '''n/a: message output only; no unsafe code'''
-errors = '''fail: the E0008 message prints the hidden direction character itself in the line of code, which reorders the display in terminals that apply direction controls'''
+errors = '''pass: all 516 spans inside a text render; only a span past the end of its file panics, which a caller bug would be needed for (minor finding)'''
 simple = '''pass: one Painter for people and one function for JSON; no dead code seen'''
-speed = '''pass: sorting is n log n and people see 50 messages; very long lines are costly (see finding)'''
-docs = '''pass: doc comments match apart from the finding; no error pages exist yet'''
-honest = '''pass: no gate or checklist text changed by commit 6b35dd3 (git log --stat shows only crates/ice_base)'''
+speed = '''pass: sorting is n log n, people see 50 messages; 10,000 messages on a 1 MiB line take under 2 s'''
+docs = '''pass: doc comments match the behaviour seen apart from the findings; no explain pages exist yet'''
+honest = '''pass: 21cb18f changes only crates/ice_base; the reference.md change in 720b490 is in the signed design lock that check_all.py verifies'''
 
 [[findings]]
 level = "major"
-text = '''Text-direction controls in a source line are written raw to the terminal, in the E0008 message above all. Reproduce: lex and render 'fn main() {\r\n\tlet a = \u{202e}1\r\n}\r\n'; the line '2 |     let a = ' contains U+202E itself. Same for U+2066 to U+2069 and for invisible characters such as U+200B (reference.md section 3: control characters become U+FFFD; characters that cannot be seen are written as \u{...}). Add a test with E0008.'''
+text = '''--json messages keep invisible and direction characters raw, against reference.md section 3 ("written as \u{...} in every message"). Reproduce: render a Diagnostic with message "unexpected character `\u{200b}`" (also U+00A0, U+202E) with Format::Json; the "message" value holds the character itself, while Plain writes \u{200b}. A tool user sees an empty pair of backticks, and U+202E reaches a terminal that shows --json. Fix: apply visible() to message, help and label messages in json(), and add a JSON test. The "file" value is data; writing its hidden characters as JSON \uXXXX escapes would keep the same value and keep them off the terminal.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = '''The path after --> is not passed through visible(): a path containing ESC[2J writes a raw escape sequence. Backslashes in a given path are also kept, so the driver must pass '/' paths.'''
+text = '''Plain and coloured output panic for a span whose end is past the text (marks() indexes bytes[end - 1]), though position() documents clamping and JSON accepts it. Reproduce: text "ab", Span start 0 end 10, Format::Plain.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = '''visible() uses escape_debug, which also escapes visible combining marks: a message holding e followed by U+0301 (for example an NFD file name in E0009) shows \u{301}.'''
+text = '''is_hidden misses some zero-width characters that have no picture: U+034F, U+115F, U+3164, U+180B, U+FE0F, U+1D173, U+E0100 are written raw in messages and code lines.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = '''A place that ends just after a line break ('ab\ncd\n', bytes 0..3) draws a ^ under 'c' on the next line, which the place does not include.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''A very long line is printed whole for every message: one 16 MiB line with 50 or more errors gives about 1 GB of plain output, built in memory, 30 s.'''
+text = '''A very long line is still printed whole for every message (52 MB of plain output for 50 shown messages on a 1 MiB line). This is what the signed format asks.'''
 open = true
