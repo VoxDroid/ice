@@ -3,5 +3,16 @@
 version = 4
 
 [[package]]
+name = "ice_base"
+version = "0.0.1"
+
+[[package]]
 name = "ice_cli"
 version = "0.0.1"
+
+[[package]]
+name = "ice_syntax"
+version = "0.0.1"
+dependencies = [
+ "ice_base",
+]
