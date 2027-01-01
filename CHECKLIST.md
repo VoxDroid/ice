@@ -27,7 +27,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [x] 1.4 Parser: types, items and patterns
 - [x] 1.5 Parser: statements and expressions, with the precedence in the grammar
 - [x] 1.6 Agreement test: the parser and `grammar.lark` accept and reject the same programs, on all samples and 10,000 generated ones
-- [ ] 1.7 Text interpolation `${...}`
+- [x] 1.7 Text interpolation `${...}`
 - [ ] 1.8 Error recovery: a file with five separate mistakes reports five errors
 - [ ] 1.9 `ice_fmt` and `ice fmt [--check]`: formatting twice changes nothing, comments are kept, and the meaning is the same
 - [ ] 1.10 `ice_driver` with `ice check` for syntax only
