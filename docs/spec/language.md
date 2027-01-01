@@ -39,7 +39,7 @@ The edge cases:
 | A quote without its partner on the same line | `E0002`, for text and for characters |
 | `$` without `{` | A plain `$` |
 
-Escapes are `\n \r \t \0 \\ \" \' \$ \x7F \u{...}`. A literal that does not fit its type is a compile error. `-128i8` is checked as one value. Text inside `${...}` is an expression without quotes or braces. The compiler parses it separately, since the grammar sees one string token. Write `(t.0).1` for nested tuples, because `0.1` is a float.
+Escapes are `\n \r \t \0 \\ \" \' \$ \x7F \u{...}`. A literal that does not fit its type is a compile error. `-128i8` is checked as one value. Text inside `${...}` is an expression without quotes or braces. The compiler parses it separately, since the grammar sees one string token. In a pattern, in the name of a `test` and after `extern`, `${` is the error `E0106`, and `\${` gives the plain characters. Write `(t.0).1` for nested tuples, because `0.1` is a float.
 
 ### 2.3 Newlines
 

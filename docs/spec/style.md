@@ -7,34 +7,37 @@ What `ice fmt` produces. There are no settings. If this page does not answer som
 ## Spaces and lines
 
 - 4 spaces for each level. No tabs, no spaces at the end of a line, `\n` as line break, one `\n` at the end of the file. An empty file stays empty.
-- A line has at most 100 characters. Texts and comments are never broken, so they may be longer.
-- One empty line between items. Between statements, fields, cases, arms, `use` lines and functions without a body, empty lines stay as written, but never more than one, and none directly after `{` or before `}`.
+- A line has at most 100 characters. Texts and comments are never broken, so they may be longer. A comment at the end of a line does not count.
+- One empty line between items. If a comment stands between two items, empty lines stay where they were written, at most one at a place. If there is none, it is added before the comment. Between statements, fields, cases, arms, `use` lines and functions without a body, empty lines stay as written, but never more than one, and none directly after `{` or before `}`.
 - One statement on each line. A `;` written by hand becomes a line break, except after the last expression of a block, where `;` is kept because it changes the meaning.
 - One space around operators of two sides, after `,` and `:`, and before `{`. None around `.`, `..`, `..=` and `?`, after a prefix `-` or `~`, inside `( )` and `[ ]`, and before `,` and `:`. None between a name, `)`, `]` or `?` and a `(` or `[` that belongs to it, as in calls, indexes and type arguments.
-- One space inside `{ }` on one line, and `{ }` if it is empty. The braces of a `use` have no spaces: `use std.compare.{Order, Ordering}`.
+- One space inside `{ }` on one line, and always `{ }` if it is empty, also if it stood on two lines. The braces of a `use` have no spaces: `use std.compare.{Order, Ordering}`.
 
 ## Blocks
 
 - A block stays on one line if it was on one line, holds at most one statement or expression and no comment, and fits. Otherwise `{` ends its line, the content is indented, and `}` stands alone.
 - `else` and `otherwise` stand on the line of the `}` or expression before them.
-- Fields, cases and match arms: on one line, separated by `, `, if they were on one line and fit. Otherwise one on each line without commas.
+- Fields, cases and match arms: on one line, separated by `, `, if the braces and all of them were on one line, and fit. Otherwise one on each line without commas.
+- What stands in the braces of a `trait`, an `impl` or an `extern` is always one on each line.
 
 ## Long lists and calls
 
 - What is inside `( )`, `[ ]`, or the braces of a `use` stays on one line if it fits. Otherwise each entry gets its own line, indented one level, with a comma after each entry, and after the last one wherever the grammar allows it. Parentheses around one expression are not a list and are broken only at operators.
 - A closure or list as the last argument stays on the line of the call if everything before it fits: `run(items, |x| {`.
-- If a line is still too long, it is broken after an operator, the loosest first, and all operators of that level are broken. The next lines are indented one level.
+- An expression with operators that does not fit is broken after its operators, the loosest first, and all operators of that level are broken. The next lines are indented one level. Lists and calls inside are broken only if that is not enough.
+- An expression that ends with a closure on the line of its call fits if everything before the content of the closure fits. So a longer closure alone does not break the operators and calls before it.
+- If nothing else helps, a line is broken after `=`, `+=` and the like, and the next line is indented one level.
 - A chain of two or more calls that does not fit is broken before each `.name(`, indented one level.
 - Between `)` and `->`, and between a result type and `!`, there is never a line break.
 
 ## Order and words
 
-- `use` lines that follow each other without an empty line are sorted by bytes, and so are the names in their braces. Braces around one name are removed.
-- Attributes stand on lines of their own before the item, in the order written.
+- `use` lines that follow each other without an empty line are sorted by bytes, and so are the names in their braces. Braces around one name are removed. A comment on its own line ends such a group of lines. One at the end of a line moves with its line or name. Braces with a comment in them stay.
+- Attributes stand on lines of their own before the item or field, in the order written. So a `struct` with an attribute on a field is never on one line.
 - Number and text literals stay as written.
 
 ## Comments
 
 - A comment on its own line keeps its place between the same two things and gets their indentation. One at the end of a line stays there, two spaces after the code.
 - A comment inside a list or call makes that list use one line for each entry.
-- `//` is followed by one space, unless the next character is `/` or the comment is empty.
+- If no space follows `//`, one is added, unless the next character is `/` or the comment is empty. More spaces stay. A tab in a comment becomes 4 spaces.

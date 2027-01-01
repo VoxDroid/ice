@@ -112,7 +112,7 @@ error[E0301]: `name` was already moved
 help: copy it first: `use_it_up(take name.clone())`
 ```
 
-- Lines and columns start at 1. A column counts characters, not bytes. Paths are relative and use `/` on every system.
+- Lines and columns start at 1. A column counts characters, not bytes. Paths are relative to the project and use `/` on every system. The path of a file named in the command is shown as it was typed, with `/`.
 - Colour is used only when the output is a terminal and `NO_COLOR` is not set.
 - **Warnings** look the same with `warning[W0001]`. **No place** (`E0007`, `E0009`, and `E07xx`): only the first line and `help`. The name of a file is then part of the message.
 - **Blocks:** each block with a place begins and ends with an empty `|` line, also if no `help` follows. One empty line stands between two messages, and before `and N more`.
@@ -262,11 +262,11 @@ sha256 = "64 hex digits"
 | Command | Output on success |
 |---|---|
 | `ice new NAME` | `created NAME`. Writes `ice.toml`, `src/main.icy`, `.gitignore`. Fails if the folder exists and is not empty. |
-| `ice check` | `ok` |
+| `ice check [FILE]` | `ok`. With `FILE`, only this file is checked, whatever its name, also inside a project. |
 | `ice run [-- ARGS]` | Only the program's own output |
 | `ice build [--release] [--cpu NAME]` | `built target/ice/debug/NAME` |
 | `ice test [FILTER] [--coverage]` | See below |
-| `ice fmt [--check] [PATHS]` | Nothing. With `--check` it changes nothing, prints the names of files that would change, and exits with 1 if there are any. |
+| `ice fmt [--check] [PATHS]` | Nothing. With `--check` it changes nothing, prints the names of files that would change, and exits with 1 if there are any. `PATHS` are files, and folders with all `.icy` files below them. Without a path it is `src/` of the project. |
 | `ice bench [FILTER]` | A line for each: `NAME  MEDIAN ns  (LOW to HIGH)`, the 95% interval of at least 30 samples |
 | `ice add NAME --git URL [--tag T \| --commit C]`, `ice add NAME --path P` | `added NAME VERSION`. Without tag or commit, the highest version tag. |
 | `ice update [NAME]` | A line `NAME OLD -> NEW` for each change, or `nothing to update` |
@@ -300,7 +300,7 @@ FAIL  net: answers (over 60 s)
 
 The name is the module, `: ` and the text of the test. What a failed test wrote follows, indented by six spaces. A test that fails with an error shows `error: {the error}` instead of the panic. With no failures the last line is `3 passed`. If the filter matches nothing it is `0 passed`, with exit code 1.
 
-All commands accept `--json` (messages as in section 3, one for each line, and nothing else), `--verbose` (also shows each command that is run) and `--quiet` (only errors). Wrong options and a bad name for `ice new` are `error: ...` with exit code 2. A folder that is in the way is `E0702`, and a failed download is `E0701`. They look for `ice.toml` in the current folder, then in its parents. `ice run FILE.icy` works without a project.
+All commands accept `--json` (messages as in section 3, one for each line, and nothing else), `--verbose` (also shows each command that is run) and `--quiet` (only errors). Wrong options and a bad name for `ice new` are `error: ...` with exit code 2. A folder that is in the way is `E0702`, and a failed download is `E0701`. They look for `ice.toml` in the current folder, then in its parents. If there is none, it is `E0701` for `ice.toml`, and the help says to go to a folder with one, or to name a file if the command takes one. A folder in the place of `FILE` is `E0701` too. Below `src/`, links are followed, but one that leads back to a folder around it is skipped. `ice run FILE.icy` works without a project.
 
 ## 9. Help while building
 
