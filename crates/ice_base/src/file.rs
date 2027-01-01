@@ -34,6 +34,15 @@ pub struct File {
     text: String,
     /// The first byte of each line.
     line_starts: Vec<u32>,
+    /// How many characters start before every [`STEP`]th byte, so that a column in a long line is found at once.
+    characters: Vec<u32>,
+}
+
+const STEP: usize = 1024;
+
+/// Counts the characters that start in these bytes.
+fn count_characters(bytes: &[u8]) -> u32 {
+    small(bytes.iter().filter(|&&byte| !(0x80..0xC0).contains(&byte)).count())
 }
 
 impl File {
@@ -47,7 +56,13 @@ impl File {
         }
         let after_breaks = text.match_indices('\n').map(|(at, _)| small(at + 1));
         let line_starts = std::iter::once(0).chain(after_breaks).collect();
-        Ok(Self { path: path.to_string(), text, line_starts })
+        let mut before = 0;
+        let characters = text.as_bytes().chunks(STEP).map(|chunk| {
+            before += count_characters(chunk);
+            before
+        });
+        let characters = std::iter::once(0).chain(characters).collect();
+        Ok(Self { path: path.to_string(), text, line_starts, characters })
     }
 
     /// The path, as it was given to [`FileTable::add`].
@@ -85,11 +100,18 @@ impl File {
     #[must_use]
     pub fn position(&self, byte: u32) -> Position {
         let line = self.line_starts.partition_point(|&start| start <= byte);
-        let inside = (byte - self.line_starts[line - 1]) as usize;
-        let line = small(line);
-        let text = self.line(line);
-        let before = &text[..text.ceil_char_boundary(inside)];
-        Position { line, column: small(before.chars().count() + 1) }
+        let start = self.line_starts[line - 1] as usize;
+        let end = self.line_starts.get(line).map_or(self.text.len(), |&next| next as usize - 1);
+        let has_return = line < self.line_starts.len() && self.text[start..end].ends_with('\r');
+        let end = end - usize::from(has_return);
+        let at = self.text.ceil_char_boundary((byte as usize).min(end));
+        let column = self.characters_before(at) - self.characters_before(start) + 1;
+        Position { line: small(line), column }
+    }
+
+    fn characters_before(&self, byte: usize) -> u32 {
+        let step = byte / STEP;
+        self.characters[step] + count_characters(&self.text.as_bytes()[step * STEP..byte])
     }
 }
 
@@ -148,6 +170,24 @@ mod tests {
         assert_eq!(positions("aé"), ["1:1", "1:2", "1:3", "1:3"]);
         assert_eq!(positions("雪b"), ["1:1", "1:2", "1:2", "1:2", "1:3"]);
         assert_eq!(positions("🧊b"), ["1:1", "1:2", "1:2", "1:2", "1:2", "1:3"]);
+    }
+
+    #[test]
+    fn columns_in_long_lines_are_right_and_found_fast() {
+        let text = format!("a\n{}\r\nb", "aé漢😀".repeat(200_000));
+        let file = file(&text);
+        let start = std::time::Instant::now();
+        let characters = text[2..].char_indices().take_while(|&(_, char)| char != '\r');
+        for (number, (at, _)) in characters.enumerate().step_by(37) {
+            let column = small(number + 1);
+            assert_eq!(file.position(small(at + 2)), Position { line: 2, column });
+        }
+        let column = 800_001;
+        let end = text.find('\r').expect("there is one");
+        for byte in [end, end + 1] {
+            assert_eq!(file.position(small(byte)), Position { line: 2, column });
+        }
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
     #[test]

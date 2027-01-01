@@ -122,10 +122,11 @@ impl Walk<'_> {
         }
     }
 
-    /// Reads a folder, unless it is a link to a folder that holds it. That would never end.
+    /// Reads a folder, unless it is a link to a folder that holds one of those around it. That would never end, or lead
+    /// out of a linked folder.
     fn enter(&mut self, folder: &Source) {
         match self.system.real_path(&folder.path) {
-            Ok(real) if self.around.contains(&real) => {}
+            Ok(real) if self.around.iter().any(|around| around.starts_with(&real)) => {}
             Ok(real) => {
                 self.around.push(real);
                 self.folder(folder);

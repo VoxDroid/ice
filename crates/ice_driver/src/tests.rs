@@ -175,6 +175,14 @@ fn links_that_lead_in_a_circle_are_not_followed() {
     assert_eq!(places(&found(&system)), ["src/a/b.icy", "src/again/s.icy", "src/shared/s.icy"]);
 }
 
+#[test]
+fn a_link_cannot_lead_out_of_a_linked_folder() {
+    let mut system = project(&[("libs/shared/s.icy", BAD), ("libs/other/o.icy", BAD)]);
+    system.link("/p/src/shared", "/p/libs/shared");
+    system.link("/p/libs/shared/up", "/p/libs");
+    assert_eq!(places(&found(&system)), ["src/shared/s.icy"]);
+}
+
 /// A file system in which a folder vanishes after it was listed.
 struct Vanishing(Memory);
 
