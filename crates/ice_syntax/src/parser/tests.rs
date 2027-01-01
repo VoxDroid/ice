@@ -18,8 +18,10 @@ fn with_stack(test: fn()) {
 
 fn errors_of(sink: Sink) -> Vec<String> {
     let show = |diagnostic: Diagnostic| {
-        let span = diagnostic.place.expect("every error has a place").span;
-        format!("{}@{}..{} {}", diagnostic.code.number(), span.start, span.end, diagnostic.message)
+        let Label { span, message: detail } = diagnostic.place.expect("every error has a place");
+        let detail = if detail.is_empty() { detail } else { format!(" | {detail}") };
+        let (code, message) = (diagnostic.code.number(), diagnostic.message);
+        format!("{code}@{}..{} {message}{detail}", span.start, span.end)
     };
     sink.finish().into_iter().map(show).collect()
 }
@@ -562,21 +564,25 @@ fn texts_have_parts() {
 #[test]
 fn bad_parts_of_texts_are_explained() {
     for (text, message) in [
-        (r#""${}""#, "E0106@3 expected an expression, found `}`"),
-        (r#""é${ }""#, "E0106@6 expected an expression, found `}`"),
-        (r#""a${b""#, "E0106@2 `${` is not closed"),
-        (r#""${a}${""#, "E0106@5 `${` is not closed"),
-        (r#""${a[\"b\"]}""#, "E0106@6 `\"` cannot stand inside `${...}`"),
-        (r#""${'b'}""#, "E0106@3 `'` cannot stand inside `${...}`"),
-        (r#""${do { a }}""#, "E0106@6 `{` cannot stand inside `${...}`"),
-        (r#""${a b}""#, "E0106@5 expected `}`, found a name"),
-        (r#""${(a}""#, "E0106@3 `(` is not closed"),
-        (r#""${a +}""#, "E0106@6 expected an expression, found `}`"),
-        (r#""${a < b < c}""#, "E0106@9 comparisons cannot be chained"),
-        (r#""${a.fn}""#, "E0106@5 `fn` is a reserved word"),
-        (r#""${a\n}""#, "E0106@4 unexpected character `\\`"),
-        (r#""${1x}""#, "E0106@4 unknown number ending `x`"),
-        (r#""${a; b}""#, "E0106@4 expected `}`, found `;`"),
+        (r#""${}""#, "E0106@3 bad `${}` in text | expected an expression, found `}`"),
+        (r#""é${ }""#, "E0106@6 bad `${}` in text | expected an expression, found `}`"),
+        (r#""a${b""#, "E0106@2 bad `${}` in text | `${` is not closed"),
+        (r#""${a}${""#, "E0106@5 bad `${}` in text | `${` is not closed"),
+        (r#""${a[\"b\"]}""#, "E0106@6 bad `${}` in text | `\"` cannot stand inside `${...}`"),
+        (r#""${'b'}""#, "E0106@3 bad `${}` in text | `'` cannot stand inside `${...}`"),
+        (r#""${do { a }}""#, "E0106@6 bad `${}` in text | `{` cannot stand inside `${...}`"),
+        (r#""${a b}""#, "E0106@5 bad `${}` in text | expected `}`, found a name"),
+        (r#""${(a}""#, "E0106@3 bad `${}` in text | `(` is not closed"),
+        (r#""${a +}""#, "E0106@6 bad `${}` in text | expected an expression, found `}`"),
+        (r#""${a < b < c}""#, "E0106@9 bad `${}` in text | comparisons cannot be chained"),
+        (r#""${a.fn}""#, "E0106@5 bad `${}` in text | `fn` is a reserved word"),
+        (r#""${a\n}""#, "E0106@4 bad `${}` in text | unexpected character `\\`"),
+        (r#""${1x}""#, "E0106@4 bad `${}` in text | unknown number ending `x`"),
+        (r#""${a; b}""#, "E0106@4 bad `${}` in text | expected `}`, found `;`"),
+        (r#""${a["b"]}""#, "E0106@1 bad `${}` in text | `${` is not closed"),
+        (r#"f("${m["k"]} ${n["l"]}"); 1 = 2"#, "E0106@3 bad `${}` in text | `${` is not closed"),
+        (r#""${a // b}""#, "E0106@5 bad `${}` in text | a comment cannot stand inside `${...}`"),
+        (r#""${/// a}""#, "E0106@3 bad `${}` in text | a comment cannot stand inside `${...}`"),
     ] {
         assert_eq!(code_error(text), message, "{text}");
     }
@@ -585,6 +591,9 @@ fn bad_parts_of_texts_are_explained() {
     good(&brackets(255));
     assert!(error(&brackets(256)).contains("nesting is deeper than 256"));
     assert!(error(&brackets(256)).starts_with("E0110"));
+    let many_parts = format!("fn f() {{ \"${{({}a)}}\" }}", "a, ".repeat(255));
+    assert!(error(&many_parts).starts_with("E0111"));
+    assert!(error(&many_parts).ends_with("too many parts in this tuple"));
 }
 
 #[test]

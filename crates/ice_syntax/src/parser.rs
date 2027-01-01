@@ -153,10 +153,17 @@ impl Parser<'_> {
         let mut problems = Sink::default();
         let inside = Span { start, end: close.start, ..close };
         let mut tokens = lex_part(self.text, inside, &mut problems);
-        tokens.retain(|token| !token.kind.is_trivia());
         for problem in problems.finish() {
-            self.sink.push(Diagnostic { code: Code::E0106, ..problem });
+            let span = problem.place.map_or(inside, |place| place.span);
+            self.report_in_text(span, problem.message, None);
         }
+        // Dropped without a word, `${price // tax}` would be only the price.
+        let is_comment = |kind| matches!(kind, TokenKind::Comment | TokenKind::DocComment);
+        if let Some(comment) = tokens.iter().find(|token| is_comment(token.kind)) {
+            let detail = "a comment cannot stand inside `${...}`".to_string();
+            return Err(self.report_in_text(comment.span, detail, None));
+        }
+        tokens.retain(|token| !token.kind.is_trivia());
         let input = Input { tokens, at: 0, end: close, open: Vec::new(), in_text: true };
         let outside = std::mem::replace(&mut self.input, input);
         let result = self.expr().and_then(|value| {
@@ -177,22 +184,29 @@ impl Parser<'_> {
     }
 
     pub(crate) fn report(&mut self, code: Code, span: Span, message: String) -> Failed {
-        self.report_with_help(code, span, message, None)
+        // A limit is no mistake in the text.
+        if self.input.in_text && !matches!(code, Code::E0110 | Code::E0111) {
+            return self.report_in_text(span, message, None);
+        }
+        let place = Some(Label { span, message: String::new() });
+        self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help: None });
+        Failed
     }
 
-    pub(crate) fn report_with_help(
+    /// Reports a mistake inside `${...}`. They all have one code and message, so what is wrong stands at the place.
+    pub(crate) fn report_in_text(
         &mut self,
-        code: Code,
         span: Span,
-        message: String,
+        detail: String,
         help: Option<&str>,
     ) -> Failed {
-        // In a text, a mistake has one code. A limit is no mistake in the text.
-        let is_limit = matches!(code, Code::E0110 | Code::E0111);
-        let code = if self.input.in_text && !is_limit { Code::E0106 } else { code };
-        let place = Some(Label { span, message: String::new() });
-        let help = help.map(str::to_string);
-        self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help });
+        self.sink.push(Diagnostic {
+            place: Some(Label { span, message: detail }),
+            code: Code::E0106,
+            message: "bad `${}` in text".to_string(),
+            labels: Vec::new(),
+            help: help.map(str::to_string),
+        });
         Failed
     }
 

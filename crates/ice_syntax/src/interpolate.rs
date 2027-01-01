@@ -1,31 +1,35 @@
 //! Texts with `${...}` inside. The rules are in `docs/spec/language.md` section 2.2.
 
-use ice_base::{Code, Span};
+use ice_base::Span;
 
-use crate::parser::{Parsed, Parser};
+use crate::parser::{Failed, Parsed, Parser};
 use crate::{Expression, Node, NodeId};
 
 const NO_QUOTES: &str = "quotes and braces cannot stand inside `${...}`: give the value a name with `let`, and use the name here";
 
 impl Parser<'_> {
     /// Reads a text. Without `${...}` it is a literal. Otherwise it has parts.
-    pub(crate) fn text_in_code(&mut self) -> Expression {
+    pub(crate) fn text_in_code(&mut self) -> Parsed<Expression> {
         let token = self.skip();
         let mut rest = Span { start: token.start + 1, end: token.end - 1, ..token };
         let mut parts = Vec::new();
         while let Some(found) = find_dollar_brace(self.source(rest)) {
             let hole = Span { start: rest.start + found, ..rest };
             self.add_text_part(&mut parts, Span { end: hole.start, ..rest });
-            // The text ends where its quotes say, so the code after it can still be read.
-            let Ok((value, end)) = self.hole(hole) else { return Expression::Literal };
+            let Ok((value, end)) = self.hole(hole) else {
+                // Without a `}`, a quote inside `${...}` has probably ended the text too early, as in `"${a["b"]}"`.
+                // Then what comes next is a piece of the text and no code.
+                let is_whole = self.source(hole).contains('}');
+                return if is_whole { Ok(Expression::Literal) } else { Err(Failed) };
+            };
             parts.push(value);
             rest.start = end;
         }
         if parts.is_empty() {
-            return Expression::Literal;
+            return Ok(Expression::Literal);
         }
         self.add_text_part(&mut parts, rest);
-        Expression::Text(self.tree.add_list(&parts))
+        Ok(Expression::Text(self.tree.add_list(&parts)))
     }
 
     fn add_text_part(&mut self, parts: &mut Vec<NodeId>, part: Span) {
@@ -41,14 +45,14 @@ impl Parser<'_> {
         let Some(length) = inside.find(['}', '{', '"', '\'']) else {
             let place = Span { end: start, ..rest };
             let message = "`${` is not closed".to_string();
-            return Err(self.report_with_help(Code::E0106, place, message, Some(NO_QUOTES)));
+            return Err(self.report_in_text(place, message, Some(NO_QUOTES)));
         };
         let start_of_end = start + small(length);
         let end = Span { start: start_of_end, end: start_of_end + 1, ..rest };
         let symbol = self.source(end);
         if symbol != "}" {
             let message = format!("`{symbol}` cannot stand inside `${{...}}`");
-            return Err(self.report_with_help(Code::E0106, end, message, Some(NO_QUOTES)));
+            return Err(self.report_in_text(end, message, Some(NO_QUOTES)));
         }
         Ok((self.expression_in_text(start, end)?, end.end))
     }
