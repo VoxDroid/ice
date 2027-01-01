@@ -79,7 +79,7 @@ impl Parser<'_> {
         let kind = if self.eat(Once) {
             FunctionKind::Once
         } else if self.eat(Extern) {
-            FunctionKind::Extern(self.expect(TokenKind::Text)?)
+            FunctionKind::Extern(self.plain_text()?)
         } else {
             FunctionKind::Normal
         };

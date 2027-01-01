@@ -25,7 +25,12 @@ impl Parser<'_> {
                 self.skip();
                 Pattern::Any
             }
-            Some(Int | Float | Text | Char | True | False) => {
+            Some(Text) => {
+                let text = self.skip();
+                self.refuse_parts(text);
+                Pattern::Literal
+            }
+            Some(Int | Float | Char | True | False) => {
                 self.skip();
                 Pattern::Literal
             }

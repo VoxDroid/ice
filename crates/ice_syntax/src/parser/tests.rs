@@ -784,6 +784,22 @@ fn an_error_node_stands_for_what_is_bad() {
 }
 
 #[test]
+fn texts_without_code_have_no_parts() {
+    for before in ["test ", "extern ", "fn f() { match a { ", "type A = extern "] {
+        let after = match before {
+            "test " | "extern " => " {}",
+            "type A = extern " => " fn()",
+            _ => " => b } }",
+        };
+        good(&format!("{before}\"a \\${{b}} $c\"{after}"));
+        let wanted = format!("E0106@{}", before.len() + 3);
+        let message = error(&format!("{before}\"a ${{b}} ${{c}}\"{after}"));
+        assert!(message.starts_with(&wanted), "{message}");
+        assert!(message.ends_with("bad `${}` in text | `${...}` cannot stand here"), "{message}");
+    }
+}
+
+#[test]
 fn a_hidden_character_in_a_text_is_reported_once() {
     let text = "\"${a\u{202E}}\"";
     assert_eq!(code_error(text), "E0008@4 hidden text-direction character is not allowed");

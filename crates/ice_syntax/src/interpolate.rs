@@ -3,7 +3,7 @@
 use ice_base::Span;
 
 use crate::parser::{Parsed, Parser, small};
-use crate::{Expression, Node, NodeId};
+use crate::{Expression, Node, NodeId, TokenKind};
 
 impl Parser<'_> {
     /// Reads a text. Without `${...}` it is a literal. Otherwise it has parts.
@@ -23,6 +23,24 @@ impl Parser<'_> {
         }
         self.add_text_part(&mut parts, rest);
         Ok(Expression::Text(self.tree.add_list(&parts)))
+    }
+
+    /// Reads the name of a test, or the text after `extern`.
+    pub(crate) fn plain_text(&mut self) -> Parsed<Span> {
+        let text = self.expect(TokenKind::Text)?;
+        self.refuse_parts(text);
+        Ok(text)
+    }
+
+    /// Reports `${...}` in a text where no code can run.
+    pub(crate) fn refuse_parts(&mut self, text: Span) {
+        if let Some(found) = find_dollar_brace(self.source(text)) {
+            let start = text.start + found;
+            let detail = "`${...}` cannot stand here";
+            let help = "write `\\${` for the plain characters";
+            let place = Span { start, end: start + 2, ..text };
+            self.report_in_text(place, detail.to_string(), Some(help));
+        }
     }
 
     fn add_text_part(&mut self, parts: &mut Vec<NodeId>, part: Span) {

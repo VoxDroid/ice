@@ -8,7 +8,7 @@ use crate::{Item, List, Node, NodeId, TokenKind};
 use TokenKind::{
     At, Bang, Colon, Comma, Const, Copy, Dot, Each, Enum, Equal, Extern, Fn, For, From, Impl,
     LeftBrace, LeftBracket, LeftParen, Maybe, Mut, Pub, RightBrace, RightBracket, RightParen,
-    SelfWord, Semicolon, Static, Struct, Test, Text, Trait, Type, Unsafe, Use, View,
+    SelfWord, Semicolon, Static, Struct, Test, Trait, Type, Unsafe, Use, View,
 };
 
 const BRACES: [TokenKind; 2] = [LeftBrace, RightBrace];
@@ -78,7 +78,7 @@ impl Parser<'_> {
 
     fn test_decl(&mut self) -> Parsed<Item> {
         self.skip();
-        let name = self.expect(Text)?;
+        let name = self.plain_text()?;
         Ok(Item::Test { name, body: self.block()? })
     }
 
@@ -129,7 +129,7 @@ impl Parser<'_> {
 
     fn extern_decl(&mut self) -> Parsed<Item> {
         self.skip();
-        let abi = self.expect(Text)?;
+        let abi = self.plain_text()?;
         let functions = self.within(BRACES, |parser| {
             parser.recovering_entries(Level::Members, &[Semicolon], &|parser| {
                 let start = parser.here();
@@ -152,7 +152,7 @@ impl Parser<'_> {
     /// A function that must have a body, cannot have one, or may have one.
     fn function(&mut self, body: Option<bool>) -> Parsed<Item> {
         let abi =
-            if body != Some(false) && self.eat(Extern) { Some(self.expect(Text)?) } else { None };
+            if body != Some(false) && self.eat(Extern) { Some(self.plain_text()?) } else { None };
         let constant = self.eat(Const);
         let is_unsafe = self.eat(Unsafe);
         self.expect(Fn)?;

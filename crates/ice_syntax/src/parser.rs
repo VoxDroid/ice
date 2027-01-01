@@ -179,13 +179,13 @@ impl Parser<'_> {
         let mut tokens = lex_part(self.text, inside, &mut problems);
         if let Some(problem) = problems.finish().into_iter().next() {
             let span = problem.place.map_or(inside, |place| place.span);
-            return Err(self.report_in_text(span, problem.message));
+            return Err(self.report_in_text(span, problem.message, None));
         }
         // Dropped without a word, `${price // tax}` would be only the price.
         let is_comment = |kind| matches!(kind, TokenKind::Comment | TokenKind::DocComment);
         if let Some(comment) = tokens.iter().find(|token| is_comment(token.kind)) {
             let detail = "a comment cannot stand inside `${...}`".to_string();
-            return Err(self.report_in_text(comment.span, detail));
+            return Err(self.report_in_text(comment.span, detail, None));
         }
         tokens.retain(|token| !token.kind.is_trivia());
         let input = Input { tokens, at: 0, end: close, open: Vec::new(), in_text: true };
@@ -210,21 +210,26 @@ impl Parser<'_> {
     pub(crate) fn report(&mut self, code: Code, span: Span, message: String) -> Failed {
         // A limit is no mistake in the text.
         if self.input.in_text && !matches!(code, Code::E0110 | Code::E0111) {
-            return self.report_in_text(span, message);
+            return self.report_in_text(span, message, None);
         }
         let place = Some(Label { span, message: String::new() });
         self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help: None });
         Failed
     }
 
-    /// Reports a mistake inside `${...}`. They all have one code and message, so what is wrong stands at the place.
-    pub(crate) fn report_in_text(&mut self, span: Span, detail: String) -> Failed {
+    /// Reports a mistake with `${...}`. They all have one code and message, so what is wrong stands at the place.
+    pub(crate) fn report_in_text(
+        &mut self,
+        span: Span,
+        detail: String,
+        help: Option<&str>,
+    ) -> Failed {
         self.sink.push(Diagnostic {
             place: Some(Label { span, message: detail }),
             code: Code::E0106,
             message: BAD_PART.to_string(),
             labels: Vec::new(),
-            help: None,
+            help: help.map(str::to_string),
         });
         Failed
     }
