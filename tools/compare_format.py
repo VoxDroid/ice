@@ -18,9 +18,9 @@ COUNT = 10_000
 WIDTH = 100
 # Texts and comments are never broken, so a line may be longer if there is nothing else at which it could be.
 TEXT_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\s*//.*""")
-# What is in brackets, an operator of two sides, or a second call of a chain.
-BREAKABLE = re.compile(r"""[(\[](?![)\]])|(?<![=<>!+\-*/%&|^]) (?:or|and|==|!=|<=|>=|<<|>>|[<>+\-*/%&^]|\+[%|]|-[%|]|\*[%|]) """
-                       r"""|\.\w+\(.*\.\w+\(""")
+# What is in brackets, an operator of two sides, `..` or `..=` between two sides, or a second call of a chain.
+BREAKABLE = re.compile(r"""[(\[](?![)\]])|(?<![=<>!+\-*/%&|^]) (?:or|and|==|!=|<=|>=|<<|>>|[<>+\-*/%&^|]|\+[%|]|-[%|]|\*[%|]) """
+                       r"""|[\w)\]?"']\.\.=?[\w(\["'\-~]|\.\w+\(.*\.\w+\(""")
 # `=`, `+=` and the like, after which a line can be broken if the next line starts further left.
 ASSIGNMENT = re.compile(r" (?:[+\-*/%&|^]|<<|>>)?= ")
 
@@ -78,7 +78,9 @@ def bad_line(line: str) -> str | None:
     symbols = TEXT_OR_COMMENT.sub(lambda found: '""' if found[1] else "", line)
     indent = len(line) - len(line.lstrip())
     assigned = any(found.end() > indent + 4 for found in ASSIGNMENT.finditer(symbols))
-    if len(code) > WIDTH and (assigned or BREAKABLE.search(symbols.strip())):
+    # A line is broken after `=>` as after `=`, but here only counts if that makes the first part short enough.
+    arrow = " => " in symbols and line.find(" => ") <= WIDTH - len(" =>")
+    if len(code) > WIDTH and (assigned or arrow or BREAKABLE.search(symbols.strip())):
         return f"a line is longer than {WIDTH} characters"
     return None
 

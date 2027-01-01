@@ -1,6 +1,6 @@
 //! The safety net: the formatted text must be the same program, with the same comments.
 
-use ice_base::{Diagnostic, FileId, FileTable, Sink};
+use ice_base::{Code, Diagnostic, FileId, FileTable, MAX_FILE_SIZE, Sink};
 use ice_syntax::{Token, TokenKind, Tree, dump, lex, parse};
 
 use crate::Failure;
@@ -16,8 +16,7 @@ pub(crate) fn same_program(
     let path = files.get(file).path();
     let result = results.add(path, text.into());
     // Only a file that grew past the limit can be refused.
-    let result = result.map_err(|error| vec![Diagnostic::bad_file(path, error)]);
-    let result = result.map_err(Failure::Errors)?;
+    let result = result.map_err(|_| Failure::Errors(vec![too_large(path)]))?;
     let mut sink = Sink::default();
     let parsed = parse(&results, result, &mut sink);
     let wrong = |what: &str| Failure::Bug(format!("formatting `{path}` would {what}"));
@@ -31,6 +30,13 @@ pub(crate) fn same_program(
         return Err(wrong("lose a comment"));
     }
     Ok(())
+}
+
+/// The result would be a file that `ice` cannot read again, so it is not written.
+fn too_large(path: &str) -> Diagnostic {
+    let limit = MAX_FILE_SIZE / 1024 / 1024;
+    let message = format!("cannot write `{path}`: the result would be larger than {limit} MiB");
+    Diagnostic { place: None, code: Code::E0702, message, labels: Vec::new(), help: None }
 }
 
 fn comments(files: &FileTable, file: FileId) -> usize {

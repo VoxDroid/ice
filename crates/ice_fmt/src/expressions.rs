@@ -47,7 +47,9 @@ impl<'a> Builder<'a> {
             Node::Case { fields, .. } => self.case(*fields),
             Node::Arm { pattern, guard, body } => self.arm(*pattern, *guard, *body),
             Node::Block { statements, is_closed } => {
-                let forced = !self.stays(id);
+                // An empty block stays `{ }` also in an `if` whose other blocks are broken.
+                let broken = self.broken_block == Some(id) && !tree.list(*statements).is_empty();
+                let forced = broken || !self.stays(id);
                 let braces = Braces { forced, grouped, comma: None, closed: *is_closed };
                 self.statements(*statements, braces);
             }
@@ -143,7 +145,7 @@ impl<'a> Builder<'a> {
 
     /// The brackets that start here and the entries inside. One line if they fit, otherwise one line for each.
     pub(crate) fn list(&mut self, entries: &'a [NodeId], trailing: bool) {
-        // A list as the last argument stays on the line of the call, and so does what ends with a closure.
+        // A list as the last argument stays on the line of the call, and so does what ends with a closure with braces.
         let is_list =
             |id: NodeId| matches!(self.tree.node(id), Node::Expression(Expression::List(_)));
         let last = entries.last().and_then(|&last| self.argument_value(last));
@@ -155,9 +157,22 @@ impl<'a> Builder<'a> {
             return;
         }
         let open = self.open();
+        self.bracket(Doc::Bracket, |builder| {
+            builder.entries(entries, trailing, list);
+            builder.line(Doc::SoftLine);
+            builder.write();
+        });
+        self.close_group(open, false, hugs);
+    }
+
+    /// The entries between the brackets of a list.
+    fn entries(&mut self, entries: &[NodeId], trailing: bool, list: bool) {
         self.nest(|builder| {
             for (index, &entry) in entries.iter().enumerate() {
                 builder.line(if index == 0 { Doc::SoftLine } else { Doc::Line });
+                if index > 0 {
+                    builder.gap();
+                }
                 let is_last = index + 1 == entries.len();
                 if is_last && list {
                     builder.comments_before_next();
@@ -174,9 +189,6 @@ impl<'a> Builder<'a> {
             }
             builder.last_comments(entries.is_empty());
         });
-        self.line(Doc::SoftLine);
-        self.write();
-        self.close_group(open, false, hugs);
     }
 
     /// The value of an argument of a call.
@@ -187,12 +199,17 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Whether an expression ends with a closure on the line of its call, such as `a == f(|x| x)?`.
+    /// Whether an expression ends with a closure with braces on the line of its call, such as `a == f(|x| { x })?`.
     fn ends_with_closure(&self, id: NodeId) -> bool {
         let mut id = id;
         loop {
             id = match self.tree.node(id) {
-                Node::Expression(Expression::Lambda { .. }) => return true,
+                Node::Expression(Expression::Lambda { body, .. }) => {
+                    return matches!(
+                        self.tree.node(*body),
+                        Node::Block { .. } | Node::Expression(Expression::Block { name: None, .. })
+                    );
+                }
                 Node::Expression(Expression::Call { arguments, .. }) => {
                     let last = self.tree.list(*arguments).last();
                     match last.and_then(|&last| self.argument_value(last)) {
@@ -314,8 +331,7 @@ impl<'a> Builder<'a> {
             Expression::Literal | Expression::Name | Expression::Text(_) => self.write(),
             Expression::Group(inner) => {
                 self.write();
-                self.node(inner);
-                self.write();
+                self.around(inner);
             }
             Expression::Tuple(entries) | Expression::List(entries) => {
                 self.list(self.tree.list(entries), true);
@@ -355,6 +371,18 @@ impl<'a> Builder<'a> {
                 self.block(body, true);
             }
         }
+    }
+
+    /// What stands between brackets around one thing, and the closing bracket.
+    fn around(&mut self, inner: NodeId) {
+        self.bracket(Doc::Aligned, |builder| {
+            builder.node(inner);
+            if builder.has_comment_before_next() {
+                builder.last_comments(false);
+                builder.push(Doc::HardLine);
+            }
+            builder.write();
+        });
     }
 
     /// A value, with the `mut` or `take` before it.
@@ -453,24 +481,27 @@ impl<'a> Builder<'a> {
                 _ => {}
             }
         }
-        let is_chain = calls > 1 && is_method.contains(&true);
+        // Where the first line of a broken chain starts.
+        let first_method = is_method.iter().position(|&is_method| is_method);
+        let first_method = first_method.filter(|_| calls > 1);
         self.comments_before_next();
-        let open = is_chain.then(|| self.open());
+        let open = first_method.map(|_| self.open());
         self.node(head);
-        let write_links = |builder: &mut Self| {
-            for (link, &is_method) in links.iter().zip(&is_method) {
-                if is_chain && is_method {
-                    builder.line(Doc::SoftLine);
-                }
-                builder.link(link);
-            }
-        };
+        let (before, after) = links.split_at(first_method.unwrap_or(links.len()));
+        for link in before {
+            self.link(link);
+        }
         if let Some(open) = open {
-            self.nest(write_links);
+            self.nest(|builder| {
+                for (link, &is_method) in after.iter().zip(&is_method[before.len()..]) {
+                    if is_method {
+                        builder.line(Doc::SoftLine);
+                    }
+                    builder.link(link);
+                }
+            });
             let ends_open = self.ends_with_closure(id);
             self.close_group(open, false, ends_open);
-        } else {
-            write_links(self);
         }
     }
 
@@ -491,7 +522,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// `if`, `else if` and `else`. If every block may stay on one line, they all stay or none does.
+    /// `if`, `else if` and `else`. The blocks of an `if` with `else` are all on one line or all broken.
     fn if_chain(&mut self, condition: NodeId, body: NodeId, otherwise: Option<NodeId>) {
         let mut branches = vec![(condition, body)];
         let mut last = otherwise;
@@ -505,10 +536,18 @@ impl<'a> Builder<'a> {
         self.comments_before_next();
         let end = bodies.clone().last().map_or(0, |body| self.tree.span(body).end as usize);
         // One block alone decides for itself, after all that stands before it.
-        let together = bodies.clone().count() > 1
-            && !self.has_comment_before(end)
-            && bodies.clone().all(|body| self.stays(body));
+        let several = bodies.clone().count() > 1;
+        let broken = several && bodies.clone().any(|body| self.must_break(body));
+        let together = several && !broken && !self.has_comment_before(end);
         let open = together.then(|| self.open());
+        // The line breaks inside the blocks, not those in the conditions.
+        let mut inside = 0;
+        let mut block = |builder: &mut Self, body: NodeId| {
+            let before = builder.breaks;
+            builder.broken_block = broken.then_some(body);
+            builder.block(body, !together);
+            inside += builder.breaks - before;
+        };
         for (index, &(condition, body)) in branches.iter().enumerate() {
             if index > 0 {
                 self.before_else();
@@ -517,16 +556,22 @@ impl<'a> Builder<'a> {
             self.word();
             self.node(condition);
             self.space();
-            self.block(body, !together);
+            block(self, body);
         }
         if let Some(last) = last {
             self.before_else();
             self.word();
-            self.block(last, !together);
+            block(self, last);
         }
         if let Some(open) = open {
-            self.close_group(open, false, false);
+            self.close_group(open, inside > 0, false);
         }
+    }
+
+    /// Whether a block with something inside cannot be on one line, whatever its width.
+    fn must_break(&self, block: NodeId) -> bool {
+        let span = self.tree.span(block);
+        self.has_comment_between(span.start as usize, span.end as usize) || !self.stays(block)
     }
 
     /// `else` and `otherwise` stand on the line of what is before them, unless a comment ends it.
@@ -559,8 +604,8 @@ impl<'a> Builder<'a> {
             self.node(guard);
         }
         self.space();
-        self.word();
-        self.node(body);
+        self.write();
+        self.assigned(|builder| builder.node(body));
     }
 
     fn r#type(&mut self, node: &Type) {
@@ -575,8 +620,7 @@ impl<'a> Builder<'a> {
             }
             Type::Sequence(entry) => {
                 self.write();
-                self.node(entry);
-                self.write();
+                self.around(entry);
             }
             Type::Ice(inner) | Type::Dyn(inner) => {
                 self.word();

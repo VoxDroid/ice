@@ -18,21 +18,22 @@ pub(crate) struct Builder<'a> {
     pub(crate) at: usize,
     comment_at: usize,
     pub(crate) docs: Vec<Doc<'a>>,
-    /// How many comments have been written, and how often a line had to end. A group that sees them grow is not on
-    /// one line.
-    written: usize,
+    /// How many comments have been written, without those inside braces, and how often a line had to end. The first
+    /// breaks every group around it, the second only braces.
+    pub(crate) written: usize,
     pub(crate) breaks: usize,
     /// How many closures and lists have been marked with [`Doc::Body`].
     bodies: usize,
-    /// The one that ended last, and the breaks before it. Of nested ones this is the outer one.
-    pub(crate) last_body: (usize, usize),
+    /// The one that ended last. Of nested ones this is the outer one.
+    pub(crate) last_body: usize,
+    /// A block of an `if` that has to be broken because another one is.
+    pub(crate) broken_block: Option<NodeId>,
 }
 
 /// A group, or indented lines, that are being built.
 pub(crate) struct Open<'a> {
     outer: Vec<Doc<'a>>,
-    written: usize,
-    pub(crate) breaks: usize,
+    pub(crate) written: usize,
 }
 
 pub(crate) fn build<'a>(files: &'a FileTable, file: FileId, tree: &'a Tree) -> Vec<Doc<'a>> {
@@ -53,7 +54,8 @@ pub(crate) fn build<'a>(files: &'a FileTable, file: FileId, tree: &'a Tree) -> V
         written: 0,
         breaks: 0,
         bodies: 0,
-        last_body: (0, 0),
+        last_body: 0,
+        broken_block: None,
     };
     builder.file();
     builder.docs
@@ -213,6 +215,23 @@ impl<'a> Builder<'a> {
         places.any(|at| self.is_after_empty_line(at)) || self.is_after_empty_line(self.next_start())
     }
 
+    /// Writes what stands between two entries of a list: the comments on lines of their own, and the empty lines, which
+    /// are only kept if each entry has its own line.
+    pub(crate) fn gap(&mut self) {
+        while let Some(span) = self.comment_before_next() {
+            self.blank(span.start as usize);
+            self.comment(span);
+            self.push(Doc::HardLine);
+        }
+        self.blank(self.next_start());
+    }
+
+    fn blank(&mut self, at: usize) {
+        if self.is_after_empty_line(at) {
+            self.push(Doc::Blank);
+        }
+    }
+
     /// Writes the comments that stand before a closing bracket or at the end of the file.
     pub(crate) fn last_comments(&mut self, is_empty: bool) {
         self.trailing_comment();
@@ -241,6 +260,12 @@ impl<'a> Builder<'a> {
         between.take_while(|&at| at < end).any(|at| self.is_alone(at))
     }
 
+    /// Whether a comment stands between two places.
+    pub(crate) fn has_comment_between(&self, start: usize, end: usize) -> bool {
+        let first = self.comments.partition_point(|token| (token.span.start as usize) < start);
+        self.comments.get(first).is_some_and(|token| (token.span.start as usize) < end)
+    }
+
     /// Goes back or forward to a node, to write entries in another order.
     pub(crate) fn seek(&mut self, node: NodeId) {
         let start = self.tree.span(node).start;
@@ -257,7 +282,7 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn open(&mut self) -> Open<'a> {
-        Open { outer: std::mem::take(&mut self.docs), written: self.written, breaks: self.breaks }
+        Open { outer: std::mem::take(&mut self.docs), written: self.written }
     }
 
     /// Returns what was built since [`Builder::open`].
@@ -269,11 +294,11 @@ impl<'a> Builder<'a> {
     /// however long the content is.
     pub(crate) fn body(&mut self, content: impl FnOnce(&mut Self)) {
         self.bodies += 1;
-        let mark = (self.bodies, self.breaks);
+        let mark = self.bodies;
         let open = self.open();
         content(self);
         let docs = self.close(open);
-        self.push(Doc::Body(mark.0, docs));
+        self.push(Doc::Body(mark, docs));
         self.last_body = mark;
     }
 
@@ -286,19 +311,26 @@ impl<'a> Builder<'a> {
         self.push(Doc::Assigned(docs));
     }
 
-    /// Ends a group. It is broken if `forced` is set, if a comment stands inside, or if a line must end inside. If
-    /// `ends_open` is set, it ends with what [`Builder::body`] wrote last, and lines that end inside that do not
-    /// count.
+    /// Ends a group. It is broken if `forced` is set or a comment stands inside and not in braces. If `ends_open` is
+    /// set, it ends with what [`Builder::body`] wrote last.
     pub(crate) fn close_group(&mut self, open: Open<'a>, forced: bool, ends_open: bool) {
-        let (tail, breaks) = if ends_open {
-            (Some(self.last_body.0), self.last_body.1)
-        } else {
-            (None, self.breaks)
-        };
-        let forced = forced || self.written > open.written || breaks > open.breaks;
+        let tail = ends_open.then_some(self.last_body);
+        let forced = forced || self.written > open.written;
         self.breaks += usize::from(forced);
         let docs = self.close(open);
         self.push(Doc::Group { docs, forced, tail });
+    }
+
+    /// Puts what `inside` writes after an opening bracket, with the closing one.
+    pub(crate) fn bracket(
+        &mut self,
+        wrap: fn(Vec<Doc<'a>>) -> Doc<'a>,
+        inside: impl FnOnce(&mut Self),
+    ) {
+        let open = self.open();
+        inside(self);
+        let docs = self.close(open);
+        self.push(wrap(docs));
     }
 
     pub(crate) fn nest(&mut self, inside: impl FnOnce(&mut Self)) {

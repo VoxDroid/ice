@@ -32,7 +32,9 @@ impl<'a> Builder<'a> {
         let items = self.tree.list(self.tree.items);
         let mut done = 0;
         while done < items.len() {
-            let wanted = done > 0 && !self.stand_together(items[done - 1], items[done]);
+            // No empty line is needed between two `use` lines.
+            let together = |pair: &[NodeId]| pair.iter().all(|&item| self.is_use(item));
+            let wanted = done > 0 && !together(&items[done - 1..=done]);
             self.separate(Doc::HardLine, done == 0, wanted);
             let together = self.use_lines(&items[done..]);
             if together > 0 {
@@ -55,10 +57,10 @@ impl<'a> Builder<'a> {
         matches!(self.tree.node(id), Node::Item { item: Item::Function { body: None, .. }, .. })
     }
 
-    /// Whether no empty line is needed between two items.
-    fn stand_together(&self, first: NodeId, second: NodeId) -> bool {
-        (self.is_use(first) && self.is_use(second))
-            || (self.is_without_body(first) && self.is_without_body(second))
+    /// Whether the empty lines between two entries of a `trait`, an `impl` or an `extern` stay as written.
+    fn is_one_line_member(&self, id: NodeId) -> bool {
+        let is_type = matches!(self.tree.node(id), Node::Item { item: Item::TypeName { .. }, .. });
+        is_type || self.is_without_body(id)
     }
 
     /// How many `use` lines are sorted together: those without an empty line or a comment on its own line between
@@ -299,7 +301,9 @@ impl<'a> Builder<'a> {
         let items = self.tree.list(items);
         let braces = Braces { forced: !items.is_empty(), grouped: true, ..Braces::default() };
         self.braced(items.len(), braces, &|builder, index| {
-            let wanted = index > 0 && !builder.stand_together(items[index - 1], items[index]);
+            let together =
+                |pair: &[NodeId]| pair.iter().all(|&item| builder.is_one_line_member(item));
+            let wanted = index > 0 && !together(&items[index - 1..=index]);
             builder.separate(Doc::HardLine, index == 0, wanted);
             builder.node(items[index]);
         });
@@ -325,6 +329,9 @@ impl<'a> Builder<'a> {
         entry: &dyn Fn(&mut Self, usize),
     ) {
         self.comments_before_next();
+        // A comment inside braces breaks them, and nothing around them that is no braces.
+        let before = self.written;
+        let breaks = self.breaks;
         let open = braces.grouped.then(|| self.open());
         self.write();
         // Empty braces are `{ }`, wherever they stood and however long the line is.
@@ -337,25 +344,29 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        self.nest(|builder| {
-            for index in 0..count {
-                if let Some(comma) = braces.comma.filter(|_| index > 0) {
-                    builder.push(Doc::IfFlat(comma));
+        self.bracket(Doc::Bracket, |builder| {
+            builder.nest(|builder| {
+                for index in 0..count {
+                    if let Some(comma) = braces.comma.filter(|_| index > 0) {
+                        builder.push(Doc::IfFlat(comma));
+                    }
+                    entry(builder, index);
+                    // Any other `;` after the last entry gives the block no value, which it has not anyway.
+                    if index + 1 == count && braces.closed {
+                        builder.write();
+                    }
+                    builder.skip_separators();
                 }
-                entry(builder, index);
-                // Any other `;` after the last entry gives the block no value, which it has not anyway.
-                if index + 1 == count && braces.closed {
-                    builder.write();
-                }
-                builder.skip_separators();
-            }
-            builder.last_comments(count == 0);
+                builder.last_comments(count == 0);
+            });
+            builder.line(Doc::Line);
+            builder.write();
         });
-        self.line(Doc::Line);
-        self.write();
         if let Some(open) = open {
-            self.close_group(open, braces.forced, false);
+            let forced = braces.forced || self.breaks > breaks;
+            self.close_group(open, forced, false);
         }
+        self.written = before;
     }
 
     fn use_declaration(&mut self, names: Option<List>) {
@@ -384,6 +395,11 @@ impl<'a> Builder<'a> {
     fn sorted_names(&mut self, names: &[NodeId]) {
         let open = self.open();
         self.write();
+        self.bracket(Doc::Bracket, |builder| builder.names_inside(names));
+        self.close_group(open, false, false);
+    }
+
+    fn names_inside(&mut self, names: &[NodeId]) {
         self.nest(|builder| {
             let mut done = 0;
             while done < names.len() {
@@ -393,6 +409,9 @@ impl<'a> Builder<'a> {
                 };
                 let run = 1 + names[done..].windows(2).take_while(follows).count();
                 builder.line(if done == 0 { Doc::SoftLine } else { Doc::Line });
+                if done > 0 {
+                    builder.gap();
+                }
                 builder.comments_before_next();
                 builder.sorted_run(&names[done..done + run], done + run == names.len());
                 done += run;
@@ -401,10 +420,13 @@ impl<'a> Builder<'a> {
         });
         self.line(Doc::SoftLine);
         self.write();
-        self.close_group(open, false, false);
     }
 
     fn sorted_run(&mut self, names: &[NodeId], is_last_run: bool) {
+        // An empty line stays at its place in the sorted names.
+        let is_after_empty =
+            |&name: &NodeId| self.is_after_empty_line(self.tree.span(name).start as usize);
+        let blanks: Vec<bool> = names.iter().map(is_after_empty).collect();
         let mut end = self.position();
         let mut entries: Vec<Sorted<'a>> = names
             .iter()
@@ -428,6 +450,9 @@ impl<'a> Builder<'a> {
         for (index, entry) in entries.into_iter().enumerate() {
             if index > 0 {
                 self.push(Doc::Line);
+                if blanks[index] {
+                    self.push(Doc::Blank);
+                }
             }
             self.docs.extend(entry.docs);
             let is_last = is_last_run && index + 1 == count;
@@ -452,6 +477,7 @@ fn add_line(docs: &[Doc], line: &mut String) {
             Doc::HardLine => line.clear(),
             Doc::Nest(docs)
             | Doc::Body(_, docs)
+            | Doc::Bracket(docs)
             | Doc::Assigned(docs)
             | Doc::Group { docs, .. } => add_line(docs, line),
             _ => {}

@@ -103,7 +103,7 @@ fn empty_lines_stay_but_never_more_than_one_and_none_at_a_brace() {
         // A function with a body is not one of those.
         (
             "trait T { fn a()\n fn b() {}\n type C\n fn d() }",
-            "trait T {\n    fn a()\n\n    fn b() { }\n\n    type C\n\n    fn d()\n}\n",
+            "trait T {\n    fn a()\n\n    fn b() { }\n\n    type C\n    fn d()\n}\n",
         ),
         ("fn f() {\n\n // c\n\n}", "fn f() {\n    // c\n}\n"),
     ]);
@@ -214,7 +214,7 @@ fn else_and_otherwise_stand_on_the_line_before_them() {
         ),
         (
             "fn f() {\n if a {\n b }\n else { c }\n}",
-            "fn f() {\n    if a {\n        b\n    } else { c }\n}\n",
+            "fn f() {\n    if a {\n        b\n    } else {\n        c\n    }\n}\n",
         ),
     ]);
     // If all stayed on one line but do not fit together, none stays.
@@ -297,11 +297,8 @@ fn a_last_closure_or_list_stays_on_the_line_of_the_call() {
             &format!("const C: T = run({long}, |x| {{ x }})"),
             &format!("const C: T = run(\n    {long},\n    |x| {{ x }},\n)\n"),
         ),
-        // Not if it is not the last.
-        (
-            "const C: T = run(|x| {\n x }, items)",
-            "const C: T = run(\n    |x| {\n        x\n    },\n    items,\n)\n",
-        ),
+        // Line breaks in a closure do not break the list, also if it is not the last.
+        ("const C: T = run(|x| {\n x }, items)", "const C: T = run(|x| {\n    x\n}, items)\n"),
     ]);
 }
 
@@ -466,7 +463,9 @@ fn a_result_that_is_another_program_is_not_returned() {
     let Err(Failure::Errors(errors)) = verdict(&" ".repeat(MAX_FILE_SIZE + 1)) else {
         panic!("a file over the limit")
     };
-    assert_eq!(errors[0].code, Code::E0009);
+    assert_eq!(errors[0].code, Code::E0702);
+    let message = "cannot write `a.icy`: the result would be larger than 16 MiB";
+    assert_eq!(errors[0].message, message);
 }
 
 /// A program with every rule of the grammar.
@@ -629,12 +628,12 @@ fn a_longer_closure_alone_breaks_nothing_before_it() {
         &format!("const C: T = {a} == {b}(|x| {{ y }})"),
         &format!("const C: T = {a} ==\n    {b}(|x| {{ y }})\n"),
     )]);
-    // A closure that is not at the end does not count.
+    // Neither do the line breaks of a closure that is not at the end.
     gives(&[(
         "const C: T = items.map(|x| {\n x }).count()",
-        "const C: T = items\n    .map(|x| {\n        x\n    })\n    .count()\n",
+        "const C: T = items.map(|x| {\n    x\n}).count()\n",
     )]);
-    gives(&[("const C: T = f(|x| {\n x }) == a", "const C: T = f(|x| {\n    x\n}) ==\n    a\n")]);
+    gives(&[("const C: T = f(|x| {\n x }) == a", "const C: T = f(|x| {\n    x\n}) == a\n")]);
 }
 
 #[test]
@@ -688,4 +687,184 @@ fn a_comment_at_the_end_of_a_line_does_not_count() {
     let (a, long) = (name(80), name(120));
     keeps(&[&format!("const C: T = g({a})  // {long}\n")]);
     keeps(&[&format!("const C: T = {a}  // {long}\n")]);
+}
+
+#[test]
+fn only_the_name_lines_of_a_broken_chain_get_the_extra_level() {
+    keeps(&[
+        "fn f() {\n    spawn(|| {\n        work()\n    }).join()\n}\n",
+        "fn f() {\n    spawn(|| {\n        work()\n    }) and other\n}\n",
+    ]);
+    let (a, b) = (name(50), name(40));
+    gives(&[(
+        &format!("fn f() {{\n    let r = make({a}, {b}).build()\n}}"),
+        &format!(
+            "fn f() {{\n    let r = make(\n        {a},\n        {b},\n    )\n        .build()\n}}\n"
+        ),
+    )]);
+    let long = name(95);
+    gives(&[(
+        &format!("fn f() {{\n    spawn(|| {{\n        work()\n    }}).{long}()\n}}"),
+        &format!("fn f() {{\n    spawn(|| {{\n        work()\n    }})\n        .{long}()\n}}\n"),
+    )]);
+}
+
+#[test]
+fn line_breaks_in_a_block_or_closure_break_nothing_around_it() {
+    keeps(&[
+        "fn f() {\n    items.iter().map(|x| {\n        x\n    }).count()\n}\n",
+        "fn f() {\n    run(|x| {\n        x\n    }, items)\n}\n",
+        "fn f() {\n    spawn(|| {\n        // c\n        work()\n    }).join()\n}\n",
+        "fn f() {\n    total = base + match x {\n        A => 1\n    } + rest\n}\n",
+        "fn f() {\n    xs.map(|x| match x {\n        A => 1\n    })\n}\n",
+        "fn f() {\n    if xs.any(|x| {\n        x\n    }) { a } else { b }\n}\n",
+    ]);
+    // A block that has to be broken for its width gives the same text, however it was written.
+    let long = name(90);
+    let wanted = format!("fn f() {{\n    a.b(|x| {{\n        {long}\n    }}).c()\n}}\n");
+    gives(&[(format!("fn f() {{ a.b(|x| {{ {long} }}).c() }}"), wanted)]);
+}
+
+#[test]
+fn a_closure_without_braces_stays_on_the_call_only_if_all_of_it_fits() {
+    let (a, b, c) = (name(50), name(35), name(30));
+    gives(&[
+        (
+            &format!("const C: T = run(items, |x| {a} + {b})"),
+            &format!("const C: T = run(\n    items,\n    |x| {a} + {b},\n)\n"),
+        ),
+        (
+            &format!("const C: T = run(items, |x| g(x, {a}, {c}))"),
+            &format!("const C: T = run(\n    items,\n    |x| g(x, {a}, {c}),\n)\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn the_blocks_of_an_if_with_else_are_broken_together() {
+    gives(&[
+        (
+            "fn f() {\n    if a {\n        b\n    } else { c }\n}",
+            "fn f() {\n    if a {\n        b\n    } else {\n        c\n    }\n}\n",
+        ),
+        (
+            "fn f() {\n    if a { b } else if c { d; e } else { }\n}",
+            "fn f() {\n    if a {\n        b\n    } else if c {\n        d\n        e\n    } else { }\n}\n",
+        ),
+        (
+            "fn f() {\n    if a { b }  // c\n    else {\n        d\n    }\n}",
+            "fn f() {\n    if a {\n        b\n    }  // c\n    else {\n        d\n    }\n}\n",
+        ),
+    ]);
+    let long = name(90);
+    gives(&[(
+        format!("fn f() {{\n    if a {{ b }}  // c\n    else {{ {long} }}\n}}"),
+        format!(
+            "fn f() {{\n    if a {{\n        b\n    }}  // c\n    else {{\n        {long}\n    }}\n}}\n"
+        ),
+    )]);
+}
+
+#[test]
+fn a_line_is_broken_after_the_arrow_of_an_arm_as_the_last_resort() {
+    let (a, long) = (name(60), name(90));
+    gives(&[
+        (
+            &format!("fn f() {{\n    match x {{\n        {a} => {a}\n    }}\n}}"),
+            &format!("fn f() {{\n    match x {{\n        {a} =>\n            {a}\n    }}\n}}\n"),
+        ),
+        (
+            &format!("fn f() {{\n    match x {{\n        A => \"{long}\"\n    }}\n}}"),
+            &format!(
+                "fn f() {{\n    match x {{\n        A =>\n            \"{long}\"\n    }}\n}}\n"
+            ),
+        ),
+        (
+            &format!("fn f() {{\n    match x {{\n        A => g({long})\n    }}\n}}"),
+            &format!(
+                "fn f() {{\n    match x {{\n        A => g(\n            {long},\n        )\n    }}\n}}\n"
+            ),
+        ),
+    ]);
+}
+
+#[test]
+fn empty_lines_between_entries_of_a_broken_list_stay() {
+    let (a, b, c) = (name(50), name(49), name(48));
+    gives(&[(
+        format!("const C: T = [\n\n    {a},\n\n\n\n    {b},\n    {c},\n\n]"),
+        format!("const C: T = [\n    {a},\n\n    {b},\n    {c},\n]\n"),
+    )]);
+    keeps(&["const C: T = [\n    a,\n\n    // x\n\n    b,  // y\n\n    c,\n]\n"]);
+    gives(&[("const C: T = [a,\n\n b]", "const C: T = [a, b]\n")]);
+    // The names of a `use` are sorted, and an empty line stays at its place.
+    gives(&[(
+        &format!("use s.{{\n    {a},\n\n    {b},\n    {c},\n}}"),
+        &format!("use s.{{\n    {c},\n\n    {b},\n    {a},\n}}\n"),
+    )]);
+    gives(&[("use s.{b,\n\n a}", "use s.{a, b}\n")]);
+}
+
+#[test]
+fn empty_lines_between_type_lines_and_functions_without_a_body_stay() {
+    keeps(&[
+        "trait T {\n    type A\n    type B\n\n    type C\n    fn f()\n\n    fn g()\n    type D\n}\n",
+        "impl T for S {\n    type A = Int\n    type B = Int\n\n    type C = Int\n}\n",
+    ]);
+    gives(&[(
+        "impl T for S {\n type A = Int\n fn f() {}\n}",
+        "impl T for S {\n    type A = Int\n\n    fn f() { }\n}\n",
+    )]);
+    gives(&[("type A = Int\ntype B = Int", "type A = Int\n\ntype B = Int\n")]);
+}
+
+#[test]
+fn no_empty_line_before_else_or_after_an_attribute() {
+    gives(&[
+        (
+            "fn f() {\n    if a {\n        b\n    }\n\n    // c\n\n    else {\n        d\n    }\n}",
+            "fn f() {\n    if a {\n        b\n    }\n    // c\n    else {\n        d\n    }\n}\n",
+        ),
+        ("@a\n\n// c\n\nfn f() {}", "@a\n// c\nfn f() { }\n"),
+        ("struct S {\n @a\n\n // c\n\n x: Int\n}", "struct S {\n    @a\n    // c\n    x: Int\n}\n"),
+    ]);
+}
+
+#[test]
+fn the_rest_of_a_statement_that_a_comment_breaks_is_indented() {
+    keeps(&[
+        "fn f() {\n    let n = user\n        // c\n        .name()\n}\n",
+        "fn f() {\n    let n = user  // c\n        .name()\n}\n",
+        "fn f() {\n    let n =  // c\n        user.name()\n}\n",
+        "fn f() {\n    let n =\n        // c\n        user.name()\n}\n",
+        "fn f() {\n    let n = user  // c\n        .map(|x| {\n            x\n        })\n    n\n}\n",
+        "fn f() {\n    let n = (a  // c\n    )\n}\n",
+        "type A = [T  // c\n]\n",
+        "fn f() {\n    let n = user  // c\n        // d\n        .name()\n}\n",
+    ]);
+    let (a, b) = (name(50), name(49));
+    gives(&[(
+        format!("const C: T =  // c\n    {a} + {b}"),
+        format!("const C: T =  // c\n    {a} +\n        {b}\n"),
+    )]);
+}
+
+#[test]
+fn a_closing_bracket_has_the_indentation_of_the_line_that_opened_it() {
+    let (a, b) = (name(50), name(49));
+    gives(&[(
+        format!("fn f() {{\n    while {a} and {b} {{\n        x\n    }}\n}}"),
+        format!("fn f() {{\n    while {a} and\n        {b} {{\n            x\n        }}\n}}\n"),
+    )]);
+}
+
+#[test]
+fn a_layout_that_never_stays_is_reported() {
+    let grows = |text: &str| Some(format!("{text}a"));
+    let bug = Failure::Bug("formatting `a.icy` would never end".into());
+    assert_eq!(crate::settle("a.icy", "a".into(), &grows), Err(bug));
+    // A text that cannot be read again is left to the check of the result.
+    for text in [String::from("fn f() {"), " ".repeat(MAX_FILE_SIZE + 1)] {
+        assert_eq!(crate::again("a.icy", &text), None);
+    }
 }

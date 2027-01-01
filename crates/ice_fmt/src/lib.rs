@@ -37,8 +37,40 @@ pub fn format(files: &FileTable, file: FileId) -> Result<String, Failure> {
     if !errors.is_empty() {
         return Err(Failure::Errors(errors));
     }
-    let text = printer::print(&builder::build(files, file, &tree));
-    check::same_program(files, file, &tree, &text).map(|()| text)
+    let first = printer::print(&builder::build(files, file, &tree));
+    let path = files.get(file).path();
+    settle(path, first, &|text| again(path, text))
+        .and_then(|text| check::same_program(files, file, &tree, &text).map(|()| text))
+}
+
+/// How often a text is laid out again at most.
+const ROUNDS: usize = 32;
+
+/// Lays a text out again until it stays as it is. A block that had to be broken for its width is then one that was
+/// written on several lines, which may let the lines around it be joined. So the result does not change when it is
+/// formatted once more.
+fn settle(
+    path: &str,
+    mut text: String,
+    step: &dyn Fn(&str) -> Option<String>,
+) -> Result<String, Failure> {
+    for _ in 0..ROUNDS {
+        match step(&text) {
+            Some(next) if next != text => text = next,
+            _ => return Ok(text),
+        }
+    }
+    Err(Failure::Bug(format!("formatting `{path}` would never end")))
+}
+
+/// The layout of a text that the formatter has written. `None` if it cannot be read, which the check of the result
+/// reports.
+fn again(path: &str, text: &str) -> Option<String> {
+    let mut files = FileTable::default();
+    let file = files.add(path, text.into()).ok()?;
+    let mut sink = Sink::default();
+    let tree = parse(&files, file, &mut sink);
+    sink.finish().is_empty().then(|| printer::print(&builder::build(&files, file, &tree)))
 }
 
 #[cfg(test)]

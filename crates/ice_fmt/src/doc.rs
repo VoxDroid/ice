@@ -24,6 +24,13 @@ pub(crate) enum Doc<'a> {
     IfFlat(&'static str),
     /// Indented one level if the group around it is broken.
     Nest(Vec<Doc<'a>>),
+    /// An empty line, but only if the group around it is broken.
+    Blank,
+    /// What follows the opening bracket of braces or a list, up to the closing one. A line that starts inside has the
+    /// indentation of the line of the opening bracket, plus the levels inside.
+    Bracket(Vec<Doc<'a>>),
+    /// The same for brackets around one thing, which have no line breaks of their own.
+    Aligned(Vec<Doc<'a>>),
     /// Where the content starts of a closure, or of a list that is the last argument. The number names it.
     Body(usize, Vec<Doc<'a>>),
     /// A value after `=`, `+=` and the like. It starts on the next line if nothing else makes its first line fit.

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ice_base::Format;
 
 use super::*;
-use crate::{OUTPUT_FAILED, USAGE, dispatch};
+use crate::{ERRORS, OUTPUT_FAILED, USAGE, dispatch};
 
 const UGLY: &str = "fn f() {a}";
 const TIDY: &str = "fn f() { a }\n";
@@ -148,6 +148,27 @@ fn a_byte_order_mark_stays() {
     assert_eq!(ice_fmt(&[&path]).0, 0);
     assert_eq!(read(&path), format!("\u{FEFF}{TIDY}"));
     assert_eq!(ice_fmt(&["--check", &path]), (0, String::new(), String::new()));
+}
+
+/// Windows keeps only whether a file is read-only, and does not let another file take the name of such a file.
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_stays_as_it_is() {
+    let folder = Folder::new();
+    let path = folder.file("a.icy", UGLY);
+    let mut permissions = fs::metadata(&path).expect("the file exists").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&path, permissions.clone()).expect("permissions are set");
+    let (code, _, err) = ice_fmt(&[&path]);
+    assert_eq!(code, ERRORS);
+    assert!(err.starts_with("error[E0702]: cannot write `"), "{err}");
+    assert_eq!(read(&path), UGLY);
+    assert!(fs::metadata(&path).expect("the file exists").permissions().readonly());
+    assert_eq!(folder.names(), ["a.icy"]);
+    // Or the folder cannot be deleted.
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&path, permissions).expect("permissions are set");
 }
 
 #[cfg(unix)]
