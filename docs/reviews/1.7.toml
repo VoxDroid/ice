@@ -1,42 +1,37 @@
 item = "1.7"
-commit = "f55369c0f725033db8e7a4a12354c96b25d6e8de"
+commit = "900fdd2a6241ec69e15a6928a44e6a3617e4fdb3"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, second reviewer of 1.7"
+reviewer = "Sonnet 5.6, third reviewer of 1.7"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = '''Ten mutations of the new code, one at a time, cargo test -p ice_syntax --lib, each undone: escape skip in find_dollar_brace, empty text parts, `{` removed from the hole end set, always keep reading after a bad hole, never keep reading, E0111 removed from the limits, doc comments allowed, lexer problems dropped, check for trailing tokens removed, help removed. A test failed for all ten.'''
+broke_on_purpose = '''Ten mutations, one at a time, cargo test -p ice_syntax --lib, each undone: escape skip in find_dollar_brace, `'` removed from the hole end set, is_whole always true, comment check removed, E0110 exemption removed, broken part to end of file, E0008 exemption removed, empty text parts kept, trailing tokens accepted, input not restored after a hole. A test failed for all ten.'''
 
 [[attacks]]
-tried = '''Quotes inside a hole where the quoted part holds common characters: "${xs.join("\n")}", "${f("a\tb")}", "${m["día"]}", "${f("it's")}", "${x.replace("'", "")}", "${d["a#b"]}", "${f("1st")}", through parse and ice_base::render'''
-result = '''Each gives two errors for one cause: E0106 `${` is not closed, then E0001 unexpected character `\` (or `í`, `#`), E0002 text is not closed, or E0006 unknown number ending `st`.'''
+tried = '''A quote inside a hole that has a `}` before the next quote: "${s.trim_end('}').split(",")}", "${s.replace('}', "")}", "${xs.map(|x| { x }).join("\n")}", "${P{x: 1}.show("#")}", through parse'''
+result = '''Each gives a second error for the same cause: E0106, then E0101, E0001 or E0002.'''
 
 [[attacks]]
-tried = '''State after a failed hole: "${m["k"]}"; 1 = 2, "${f("(")}" with a second line, "${ }${a b}", "${a}" = 1, escapes \\\${a}, \x24{b}, \u{24}{c}, comments /* */, a raw carriage return, 2 to 4 byte characters before and inside a hole'''
-result = '''No further parser errors after a broken text, escapes are not holes, byte places and the rendered columns are right.'''
+tried = '''400,000 random damaged texts built from quotes, `${`, brackets, escapes, `//`, a hidden direction character, CRLF and multi-byte characters, comparing lex with parse'''
+result = '''350,747 texts had a lexer error and every one had at least one error from parse. No panic.'''
 
 [[attacks]]
-tried = '''100,000 random damaged texts built from quotes, `${`, brackets, escapes, `//`, hidden and multi-byte characters'''
-result = '''No panic and no stack overflow. The test with all inputs above ran in 1.72 s.'''
+tried = '''`$${price}`, `$(a) ${{a}}`, `${a:?}`, `${a:.2}`, `${a = 1}`, `${return}`, CRLF inside and after a hole, no-break space, full-width and NUL characters in a hole, "\q ${}", a lexer error on the line after a broken text'''
+result = '''Each mistake is reported at the right byte place, and the error on the following line is still reported. `$${price}` is a plain `$` and a hole, as language.md says.'''
 
 [criteria]
 complete = "pass: texts_have_parts and bad_parts_of_texts_are_explained cover every input of the card; no stub or todo in interpolate.rs"
-spec = "pass: E0106 has the message of reference.md section 2; `$a`, `\\${` and quotes and braces follow language.md 2.2, seen in the tests and my attacks"
-wall = "pass: parser.rs, lexer.rs, tree.rs, dump.rs and lib.rs are plumbing that 'the normal parser' needs; the open question on patterns, test names and extern is in blockers.md, not decided"
-grounded = "pass: traced E0106 and its message, E0110, E0111 (reference.md), escapes and `$` without `{` (language.md 2.2), help about quotes and braces (card)"
-tests = "pass: all ten mutations made a test fail; the gap with escapes and non-ASCII inside quotes is listed as a finding"
+spec = "pass: E0106 has the message of reference.md section 2; `$a`, `\\${`, quotes and braces follow language.md 2.2, seen in tests and attacks"
+wall = "pass: besides the two card files, parser.rs, lexer.rs, tree.rs, dump.rs and lib.rs are plumbing for the normal parser; the pattern and test-name question stays in blockers.md"
+grounded = "pass: traced E0106, E0110, E0111 (reference.md 1 and 2), escapes and `$` without `{` (language.md 2.2), help about quotes and braces (card)"
+tests = "pass: all ten mutations made a test fail; the case of a `}` before the quote is untested and listed as a finding"
 safety = "n/a: only ice_syntax changed, with no unsafe code and no ownership checking"
-errors = "fail: \"${xs.join(\"\\n\")}\" gives E0106 and also E0001 unexpected character `\\` for the same cause; no crash in 100,000 random texts"
-simple = "pass: one short module that reuses the lexer and the expression parser; Input holds what a hole swaps; no dead code seen"
-speed = "pass: from reading the code, each text and each hole is scanned a fixed number of times; no speed claim is made"
+errors = "fail: \"${s.replace('}', \"\")}\" gives E0106 and then E0101 for the same cause; no silent acceptance and no crash in random texts"
+simple = "pass: one short module that reuses the lexer and the expression parser; no dead code seen"
+speed = "pass: from reading the code, each text and hole is scanned a fixed number of times; no speed claim is made"
 docs = "pass: tree.rs documents the new nodes; no changelog or explain page describes this yet"
-honest = "pass: check_all.py passes with 100% coverage (2191 lines, 408 branches), no gate or test removed, the known gap is in blockers.md"
+honest = "pass: check_all.py passes with 100% coverage (2215 lines, 414 branches), no gate or test removed; the pattern gap is in blockers.md"
 
 [[findings]]
 level = "major"
-text = '''A quote inside a hole still gives two errors when the quoted part holds a backslash escape, a non-ASCII letter, `#`, an apostrophe or a word that starts with a digit: "${xs.join("\n")}" gives E0106 and then E0001 unexpected character `\`. The lexer reports what stands between the two broken texts as code. The card names quotes as the trap, and no-guessing.md asks for no second error for one cause. Add tests for these.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''Lexer problems in one hole are all reported: "${a\n\n}" gives two E0106 for the same cause, a backslash in a hole.'''
+text = '''A quote inside a hole still gives two errors when a `}` stands in the hole before the text token ends. hole() is then treated as whole because `self.source(hole).contains('}')`, and the rest of the broken text is read as code. "${s.replace('}', "")}" gives E0106 and E0101; "${xs.map(|x| { x }).join("\n")}" gives E0106 and E0001. Quotes and braces are the trap of the card, and no-guessing.md asks for no second error for one cause. The last verdict's finding is only partly closed. Add tests with a `}` before the quote.'''
 open = true
