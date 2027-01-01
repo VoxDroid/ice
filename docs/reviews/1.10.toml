@@ -1,0 +1,56 @@
+item = "1.10"
+commit = "81aed1ae613ac1ddc6ea90e66faaf267211dd949"
+builder = "Opus 5.6 and Sonnet 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.10"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = '''ten mutations, each caught by cargo test -p ice_driver -p ice_cli: link loop guard removed (stack overflow), around.pop removed, sort removed, thread stack 256 KiB, unreadable ice.toml ignored, any extension taken, read limit one byte less, no worker threads, exit 0 on errors, `ok` printed with --json. All undone.'''
+
+[[attacks]]
+tried = '''3000 files plus a non-UTF-8 z.icy and a too large a.icy, `ice check --json` with processor affinity 1, 3 and FF (1, 2 and 8 processors)'''
+result = '''the three outputs have the same SHA-1 (1502 lines); 0.4 s. But z.icy (E0007) is listed before a.icy (E0009): messages without a place are ordered by code, not by file'''
+
+[[attacks]]
+tried = '''junctions on disk: loop to src and above it; broken junctions with and without .icy; a linked folder outside the project with a junction back to its parent. File symlinks could not be made (error 1314, no privilege)'''
+result = '''loop ends and each file is listed once; broken .icy link gives E0701 and the rest is checked; the link to the parent of the linked folder is followed and `src/shared/up/unrelated/u.icy`, outside the project, is checked'''
+
+[[attacks]]
+tried = '''icacls deny on a file, a folder and (as a folder) ice.toml; project without src; names with spaces, CJK, U+202E, U+200B, leading dash; wrong options; folder as FILE; file inside and outside a project; closed error output'''
+result = '''E0701 for each unreadable thing and the rest is checked; hidden characters are shown as \u{...}; wrong options exit 2; paths are shown as typed with `/`; no crash'''
+
+[[attacks]]
+tried = '''release build: one line of 10k to 320k backticks with --json; debug build: 255 nested brackets and 300000 unclosed `{`, `[`, `-`, closures and `if`'''
+result = '''deep input gives ok or E0110/E0101 with exit 1, no overflow; the one-line file takes 1.3 s at 80k, 4.8 s at 160k, 18 s at 320k messages: time grows with the square'''
+
+[criteria]
+complete = "pass: upward search, single file, sorted .icy below src, E0701, 8 MiB threads, ordered output, exit codes, Disk and Memory behind one trait; read in lib.rs, files.rs, project.rs and run on disk"
+spec = "pass: reference.md sections 3 and 8 checked by running: relative paths with `/`, typed path for FILE, folder as FILE is E0701, help text without ice.toml, --json lines, 50 then `and N more`; ordering and link points are minor findings"
+wall = "pass: new code is in ice_driver (split into files.rs and project.rs), ice_cli, tests/ui and the manifests; dependencies only go down to ice_base and ice_syntax"
+grounded = "pass: traced 8 MiB stack to reference.md section 1, E0701 text to section 2, exit 2 and the help for ice.toml to section 8, 50 messages to section 1, link rule to section 8"
+tests = "pass: ten mutations all made a test fail; the card's cases (no project, empty src, unreadable file, 100 files with 1 and 8 threads) are in ice_driver/src/tests.rs"
+safety = "n/a: no change to ownership, Core IR, runtime, std or memory.md; no unsafe in ice_driver or ice_cli"
+errors = "pass: unreadable, too large, non-UTF-8, missing and deeply nested inputs each gave a message with a reason and exit 1, no crash"
+simple = "pass: about 360 lines in three files, no dead code or unused options found while reading them"
+speed = "pass: 3000 files in 0.4 s and no speed claim; the square growth for very many messages on one line comes from File::position of item 1.1 and needs a file no real project has (minor finding)"
+docs = "fail: CHANGELOG.md still lists only `ice help` and `ice version`; quality.md section 4 point 4 (signed) requires an entry when a user could notice, and `ice check` is a new command"
+honest = "pass: the recovery snapshot test moved to tests/ui/recovery and still fails when nothing is parsed; no gate or checklist text weakened in commit 761f3e3"
+
+[[findings]]
+level = "major"
+text = "CHANGELOG.md has no entry for `ice check` (quality.md section 4 point 4). Reproduce: cat CHANGELOG.md shows only the design documents and `ice help`/`ice version`."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Messages without a place are sorted by code, then text, not by file: with src/a.icy over 16 MiB and src/z.icy not UTF-8, z.icy is listed first (reference.md section 3: sorted by file). They also all come before placed errors. The order does not depend on threads."
+open = true
+
+[[findings]]
+level = "minor"
+text = "A link inside a linked folder that leads to a folder around that folder is followed: src/shared -> libs/shared and libs/shared/up -> libs makes `ice check` (and `ice fmt`) take libs/unrelated/u.icy. Walk::enter records only the real folder, not its parents (project.rs)."
+open = true
+
+[[findings]]
+level = "minor"
+text = "`ice check --json` takes time with the square of the number of messages on one line: 320000 backticks on one line take 18 s. File::position (ice_base) counts the characters before the place again for each message."
+open = true
