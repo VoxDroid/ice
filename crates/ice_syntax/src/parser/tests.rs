@@ -613,6 +613,28 @@ fn quotes_in_a_part_of_a_text_give_one_error() {
 }
 
 #[test]
+fn nothing_after_a_bad_part_of_a_text_is_read_as_code() {
+    for inside in [
+        r#"s.replace('}', "")"#,
+        r#"s.trim_end('}').split(",")"#,
+        r#"xs.map(|x| { x }).join("\n")"#,
+        r##"P{x: 1}.show("#")"##,
+        r#"a b} ${c["é"]"#,
+        r#"} ${c["é"]"#,
+        "",
+        "a // b",
+        "a +",
+        "1x",
+    ] {
+        for after in ["", " b c", r" \d é #", " 0x 'ab"] {
+            let (_, errors) = run(&format!("fn f() {{\n g(\"${{{inside}}}\"{after})\n}}"));
+            assert_eq!(errors.len(), 1, "{inside}{after}: {errors:?}");
+            assert!(errors[0].starts_with("E0106"), "{errors:?}");
+        }
+    }
+}
+
+#[test]
 fn a_broken_text_hides_nothing_else() {
     let codes = |source: &str| -> Vec<String> {
         run(source).1.iter().map(|error| error[..8].to_string()).collect()
@@ -665,7 +687,7 @@ fn the_help_for_texts_names_quotes_and_braces() {
 #[test]
 fn code_after_a_mistake_that_is_clear_is_still_read() {
     for (text, codes) in [
-        ("\"${}\"; \"${a b}\"; c d", ["E0106", "E0106", "E0101"]),
+        ("2 = a; 1 = b; \"${}\"", ["E0105", "E0105", "E0106"]),
         ("1 = a; 2 = b; c d", ["E0105", "E0105", "E0101"]),
     ] {
         let (_, errors) = run(&format!("fn f() {{ {text} }}"));

@@ -16,16 +16,9 @@ impl Parser<'_> {
         while let Some(found) = find_dollar_brace(self.source(rest)) {
             let hole = Span { start: rest.start + found, ..rest };
             self.add_text_part(&mut parts, Span { end: hole.start, ..rest });
-            let Ok((value, end)) = self.hole(hole) else {
-                // Without a `}`, a quote inside `${...}` has probably ended the text too early, as in `"${a["b"]}"`.
-                // Then what comes next is a piece of the text and no code.
-                let is_whole = self.source(hole).contains('}');
-                return if is_whole {
-                    Ok(Expression::Literal)
-                } else {
-                    Err(self.line_is_broken(token))
-                };
-            };
+            // A quote inside `${...}` ends the text too early, as in `"${a["b"]}"`. So after a mistake nobody knows where
+            // the text ends, and the rest of the line is not read as code.
+            let (value, end) = self.hole(hole).map_err(|_| self.line_is_broken(token))?;
             parts.push(value);
             rest.start = end;
         }
