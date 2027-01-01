@@ -1,0 +1,41 @@
+item = "1.4"
+commit = "0413c8376fe65d7d09e9a48488c83dc80c633b7f"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, third reviewer of 1.4 and 1.5"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''Every expect()? statement in items.rs, types.rs, patterns.rs and parser.rs within() turned into eat(), one at a time: all caught, including the two that survived last time (impl `=`, const parameter `:`). Parameter limit raised to 256, `ice` not deeper, use-list `;`, attribute `;`, E0102 bracket choice, bracket pop: all caught. Trait method node started after its attributes: NOT caught (finding). All undone.'''
+
+[[attacks]]
+tried = '''Deep inputs of 200,000 levels in attribute arguments, patterns, match arm patterns, generic bounds and ice result types, release build, 8 MiB thread'''
+result = '''One E0110 (or E0101 for `@a(@`) each, in under 0.2 s, no crash'''
+
+[[attacks]]
+tried = '''80,000 damaged samples built from examples, doc blocks and the test tables, compared with grammar.lark through check_grammar.insert_separators'''
+result = '''No disagreement except E0105, which the grammar cannot express'''
+
+[[attacks]]
+tried = '''Forms not in the tests: `impl A { pub type B = C }`, `trait A { extern "c" fn f() {} }`, `@a\n@b\nuse c`, `let a: (A, B,) = 1`, `fn f(a: fn(mut self)) {}`'''
+result = '''Parser and grammar.lark agree on accept or reject for all'''
+
+[[attacks]]
+tried = '''200,000 attributes on their own lines before one item'''
+result = '''Parsed without error in 0.08 s'''
+
+[criteria]
+complete = '''pass: items.rs, types.rs and patterns.rs read against grammar.lark: every item, type and pattern alternative builds a node with a span; E0102, E0103, E0110, E0111 given; no skipped nodes left'''
+spec = '''pass: read rule by rule against grammar.lark, and 80,000 damaged samples gave no accept or reject difference for items, types or patterns'''
+wall = '''pass: card files plus dump.rs for snapshots; the depth level of `->` is now written in docs/as-built.md; no new syntax or code'''
+grounded = '''pass: traced MAX_PARTS 255, MAX_CASES 65,535, MAX_DEPTH 256 (reference.md section 1), E0103 and E0111 texts (section 2), no trailing comma in tuple patterns (grammar.lark)'''
+tests = '''pass: ITEMS and the pattern tables cover each alternative; every required-token expect in the item, type and pattern code is caught when made optional'''
+safety = '''n/a: syntax only, no unsafe Rust, no later stage exists yet'''
+errors = '''pass: all damaged, deep and large inputs gave a coded message with a place and never crashed'''
+simple = '''pass: one flat node array, one enum each for items, types and patterns, shared list helpers'''
+speed = '''pass: 400,000 statements and 300,000 match arms parse in under 0.4 s in release'''
+docs = '''pass: no user-visible command yet; as-built.md records the arrow level and the stack needs'''
+honest = '''pass: the fix commit only adds tests and code in ice_syntax; python tools/check_all.py at 0413c83: All gates passed, 38 ice_syntax tests, lines 2039/2039, regions 3270/3270, functions 319/319, branches 378/378'''
+
+[[findings]]
+level = "minor"
+text = '''Test gap: in trait_item (items.rs) a method node that starts after its attributes passes all tests; PLACES has no trait method with an attribute.'''
+open = false  # tests added right after the item was accepted

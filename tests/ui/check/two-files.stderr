@@ -1,0 +1,2 @@
+error: `ice check` takes at most one file
+help: run `ice help`

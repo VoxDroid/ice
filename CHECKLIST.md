@@ -14,21 +14,21 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [x] 0.4 Coverage gate at 100% for lines, regions, functions and branches (`tools/check_coverage.py`)
 - [x] 0.5 One command for all gates (`tools/check_all.py`), and CI that runs it
 - [x] 0.6 Acceptance process: reviewer rules, verdict files, and `tools/check_reviews.py` with tests
-- [ ] 0.7 `tools/check_deps.py`: fails if a crate depends upward or on something not allowed in compiler.md section 1. Add it to `check_all.py`.
-- [ ] 0.8 `tools/check_docs.py`: fails on broken relative links, unknown evidence or decision IDs, and error codes that are not documented. Add it to `check_all.py`.
-- [ ] 0.9 Snapshot test runner for `tests/ui`, with an update flag
-- [ ] 0.10 **Gate:** `check_all.py` passes on a clean clone
+- [x] 0.7 `tools/check_deps.py`: fails if a crate depends upward or on something not allowed in compiler.md section 1. Add it to `check_all.py`.
+- [x] 0.8 `tools/check_docs.py`: fails on broken relative links, unknown evidence or decision IDs, and error codes that are not documented. Add it to `check_all.py`.
+- [x] 0.9 Snapshot test runner for `tests/ui`, with an update flag
+- [x] 0.10 **Gate:** `check_all.py` passes on a clean clone
 
 ## Phase 1: Syntax
 
-- [ ] 1.1 `ice_base`: file table, spans, line and column lookup, interned names
-- [ ] 1.2 `ice_base`: diagnostics with codes, labels, suggestions, plain, coloured and JSON output
-- [ ] 1.3 Lexer: every token, escapes, number limits, the newline rule, error tokens
-- [ ] 1.4 Parser: types, items and patterns
-- [ ] 1.5 Parser: statements and expressions, with the precedence in the grammar
-- [ ] 1.6 Agreement test: the parser and `grammar.lark` accept and reject the same programs, on all samples and 10,000 generated ones
-- [ ] 1.7 Text interpolation `${...}`
-- [ ] 1.8 Error recovery: a file with five separate mistakes reports five errors
+- [x] 1.1 `ice_base`: file table, spans, line and column lookup, interned names
+- [x] 1.2 `ice_base`: diagnostics with codes, labels, suggestions, plain, coloured and JSON output
+- [x] 1.3 Lexer: every token, escapes, number limits, the newline rule, error tokens
+- [x] 1.4 Parser: types, items and patterns
+- [x] 1.5 Parser: statements and expressions, with the precedence in the grammar
+- [x] 1.6 Agreement test: the parser and `grammar.lark` accept and reject the same programs, on all samples and 10,000 generated ones
+- [x] 1.7 Text interpolation `${...}`
+- [x] 1.8 Error recovery: a file with five separate mistakes reports five errors
 - [ ] 1.9 `ice_fmt` and `ice fmt [--check]`: formatting twice changes nothing, comments are kept, and the meaning is the same
 - [ ] 1.10 `ice_driver` with `ice check` for syntax only
 - [ ] 1.11 Fuzz targets for lexer, parser and formatter
@@ -72,6 +72,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [ ] 3.14 Every ownership error shows the reason and a fix, and a test applies the fix and compiles it
 - [ ] 3.15 Tests for each weak point listed in memory.md section 10
 - [ ] 3.16 `cargo mutants` on `ice_own` and `ice_core`, with no unexplained survivor
+- [ ] 3.16.1 Early safety fuzzing: generated ownership programs, safe and nearly safe, checked against the interpreter
 - [ ] 3.17 **Gate:** all run tests end with zero leaks and zero invalid accesses in the interpreter
 
 ## Phase 4: Abstraction
@@ -104,6 +105,7 @@ A box may be ticked only when the *definition of done* in [quality.md](docs/impl
 - [ ] 5.10 `ice_rt` concurrency tests under ThreadSanitizer and AddressSanitizer on Linux
 - [ ] 5.11 Five sample programs of 300 lines or more, each beside a Rust version: JSON parser, graph search, LRU cache, parallel word count, particle simulation
 - [ ] 5.12 Review D1 and D2 against those samples, and record the result in `docs/as-built.md`
+- [ ] 5.12.1 The same fuzzing with everything from phases 4 and 5
 - [ ] 5.13 **Gate:** all samples in `examples/` build, run and pass their tests
 
 ## Phase 6: Release speed

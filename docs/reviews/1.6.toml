@@ -1,0 +1,60 @@
+item = "1.6"
+commit = "92550b9bd28eb7c700611260c3b5e029f0af6f69"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, second reviewer of 1.6"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = "In compare_parsers.py: main() returning 0 on a difference, sorting the longest first, and dropping E0105 from the allowed codes each failed a ComparisonTests test. Dropping the damaged half, dropping the samples, and swallowing a crash did not (minor findings). Reverting the E0105 recovery in statements.rs passed the Rust tests, and compare_parsers.py reported 74 differences. All undone."
+
+[[attacks]]
+tried = "Planted one mistake at a time in ice_syntax and ran compare_parsers.py: ';' refused between enum variants, match arm separator optional, 'else if' refused, jump arms refused, comparisons chain, 'from' optional, trailing comma accepted in tuple pattern, fn type and lambda, ';' after attribute refused, '- -x' refused, ';' in use braces refused, 'for mut |..|' mistake, empty '[]' generics, jump before '}' only, open range before ',' lost, 'copy copy struct' accepted"
+result = "All found with exit 1. Chained comparison was found only through a docs sample; fn type and tuple pattern commas through 1 generated program each"
+
+[[attacks]]
+tried = "Planted 'not' accepted at every operator level, and 'let x = take y' accepted without 'otherwise'"
+result = "Both missed. Each needs a program that differs by an added token or by three tokens, which is outside the card's one removed, doubled or swapped token"
+
+[[attacks]]
+tried = "Planted a parser panic on 'par for'"
+result = "Exit 1, 'the compiler crashed on this program:' followed by the program and the panic"
+
+[[attacks]]
+tried = "Generator with seeds 2027 and 1: counted forms, terminals and damaged programs; compare_parsers.py with seeds 1, 99 and 123456"
+result = "All 612 forms of 96 rules used about 16 times each, every terminal text except comments and blanks produced, 0 damaged programs equal to their original, 17 empty. All seeds agree on 20043 programs"
+
+[[attacks]]
+tried = "Own fuzz through the tool's functions: 20000 programs with line breaks, CRLF and comments, 20000 with one or two tokens inserted, replaced or removed, and 50 hand probes"
+result = "0 differences in both sets of 20000. In the probes only lexical errors (E0004 to E0006) and a byte order mark differ, none of which the tool generates"
+
+[criteria]
+complete = "pass: compare_parsers.py compares 43 samples, 10000 generated and 10000 damaged programs, prints the shortest difference; dump-tree is hidden from help; the gate is listed in check_all.py"
+spec = "pass: COUNT, fixed SEED, the codes of BEYOND_THE_GRAMMAR and one process for all programs match the card; E0105 now lets parsing go on, so such programs count as accepted"
+wall = "pass: card files plus test_tools.py, LOCKED, Cargo files and a fix in ice_syntax/statements.rs that the card's E0105 rule needs; no design question decided"
+grounded = "pass: traced 10000 and the code list to the card, dump-tree to the card, the 16 MiB stack to docs/as-built.md, MAX_DEPTH 256 use to as-built.md"
+tests = "pass: a planted difference and a wrong exit code fail ComparisonTests; gaps in testing main() and compiler_errors are minor findings"
+safety = "n/a: a hidden command, a Python tool and parser error recovery; no change to a safety crate, std or memory.md"
+errors = "pass: a planted panic names the program; E0105 is still reported, then parsing continues"
+simple = "pass: one generator, one comparison, one batched command; no unused option or copied logic seen"
+speed = "pass: one ice process for all programs and four Python processes; a full run took about 35 s; no speed claim"
+docs = "pass: as-built.md notes the 16 MiB stack of dump; a hidden command needs no help or changelog entry"
+honest = "pass: the gate lock records both relocks with reasons; no test, snapshot or checklist text weakened"
+
+[[findings]]
+level = "minor"
+text = "No test fails if main() drops the damaged programs or the samples, or always passes turn 0. Check the list that main() hands to ask_compiler."
+open = false  # tests and programs with line breaks added right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "compiler_errors has no test: swallowing a crash or not splitting the batch leaves ComparisonTests green."
+open = false  # tests and programs with line breaks added right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "Generated programs are joined with spaces, so the newline rule is compared only on the samples."
+open = false  # tests and programs with line breaks added right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "No Rust test checks that mistakes after E0105 are still reported; only the comparison gate sees it."
+open = false  # tests and programs with line breaks added right after the item was accepted

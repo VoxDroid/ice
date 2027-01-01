@@ -1,0 +1,42 @@
+item = "1.3"
+commit = "551672b83ff79099ad89be931efdbbc1ff749f9a"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, second reviewer of 1.3 to 1.5"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''token.rs: removed Question from may_end_statement; a_line_break_ends_a_statement and the_examples_are_accepted failed. Also made line_end search every time: all 38 tests still passed (16.7 s instead of 1 s), see findings. Both undone.'''
+
+[[attacks]]
+tried = '''Release build on 5 MB files of many shapes: one line of texts or characters, quotes, open quotes, long hex and unicode escapes, comments, blank lines, carriage returns, hidden characters, only bad characters'''
+result = '''All under 0.8 s except 5,242,880 bad characters at 1.25 s. No crash. The old quadratic case (one line of texts) takes 0.3 s.'''
+
+[[attacks]]
+tried = '''60,000 damaged samples from the examples, the doc samples and dense snippets against lark with insert_separators (seeds 1 to 3)'''
+result = '''No disagreement caused by the lexer or the newline rule. The only difference was the use list with a comma and a semicolon, a parser matter filed under 1.4.'''
+
+[[attacks]]
+tried = '''Lexer edges: a backslash before CRLF or at the end of the file in an open text, a quote across lines, a NUL byte, a byte order mark, an open text that swallows a closing bracket, t.0.1, a backslash before U+202E'''
+result = '''One coded error with a sensible place each time, except two errors for the backslash before a hidden character. No crash.'''
+
+[criteria]
+complete = '''pass: every word and symbol of grammar.lark is a kind (test the_words_and_symbols_are_those_of_the_grammar), E0001 to E0006 and E0008 are reported with an error token or, for E0008 in text and comments, beside the token'''
+spec = '''pass: lexer.rs and token.rs read against language.md section 2 and the edge table; the newline token list and the three continuations match 2.3; 60,000 samples show no lexer difference'''
+wall = '''pass: code is in lexer.rs and token.rs as the card names; the commits add no word, symbol or error code'''
+grounded = '''pass: traced E0003, E0006 text, the hidden ranges U+202A-202E and U+2066-2069, the Int endings to the INT terminal, and the newline token list to language.md 2.3'''
+tests = '''pass: the card list is covered (all escapes at lexer/tests.rs line 143, words and literals beside every symbol, each newline condition true and false) and the deliberate break was caught; the weak speed guard is minor'''
+safety = '''n/a: a lexer cannot make an unsafe program acceptable, and ice_syntax has no unsafe Rust'''
+errors = '''pass: all bad inputs tried gave coded errors with places and no crash'''
+simple = '''pass: one hand-written pass and one pass for the newline rule, read in full'''
+speed = '''pass: line_end is cached; 5 MB inputs of many shapes lex and parse in under 1.3 s in release'''
+docs = '''pass: no user-visible command yet, so no changelog or error page is due'''
+honest = '''pass: the fix commit 9215b63 touches only crates/ice_syntax, and that folder is unchanged at 551672b; python tools/check_all.py at 551672b: all gates passed, 38 ice_syntax tests, 100% lines, regions, functions and branches'''
+
+[[findings]]
+level = "minor"
+text = '''The test many_texts_on_one_line_are_fast does not guard the speed: with `if self.known_line_end <= self.at` replaced by `if true` it still passes, only slower (all tests 16.7 s instead of 1 s). A larger input or a time bound would catch it.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''Two errors for one cause: a text holding a backslash followed by U+202E gives E0003 and E0008.'''
+open = false  # fixed right after the item was accepted

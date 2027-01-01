@@ -1,0 +1,41 @@
+item = "0.9"
+commit = "52f4e9a8d4d9ec16f369c194731588a274251874"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, sixth fresh reviewer"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''One at a time: ice panics for melt (snapshots_match failed), the CI refusal disabled (two tests failed), every expected file accepted as equal (every_mistake_is_reported failed). All restored.'''
+
+[[attacks]]
+tried = '''Removed tests/ui/cli and ran the ui test'''
+result = '''Failed with 'no test ran''''
+
+[[attacks]]
+tried = '''Added cli/u.args and u.stderr with CRLF and a non-ASCII argument'''
+result = '''Matched: line ends are normalised'''
+
+[[attacks]]
+tried = '''ICE_UPDATE=1 with a leftover .stderr and a new .args; ICE_UPDATE=true with a new .args; CI= (empty) with ICE_UPDATE=1'''
+result = '''Leftover reported and new file written; 'true' writes nothing and reports the missing file; empty CI is refused and nothing written'''
+
+[[attacks]]
+tried = '''Added cli/.x.args without a .stderr'''
+result = '''Skipped silently; the test still passed'''
+
+[criteria]
+complete = '''pass: .icy runs ice check, .args runs ice, ICE_UPDATE=1 writes, CRLF and $DIR replaced, leftovers are errors'''
+spec = '''pass: matches card 0.9 and the snapshot row of quality.md section 2'''
+wall = '''pass: the work of 0.9 is in ui.rs and tests/ui, the files the card names'''
+grounded = '''pass: traced ICE_UPDATE, CI, $DIR, ice check, NAME.args and ice melt to the 0.9 card'''
+tests = '''pass: match, difference, missing and leftover are tested; three deliberate breaks were caught'''
+safety = '''n/a: test runner only, no compiler or runtime code'''
+errors = '''pass: each bad case was reported with its file name and reason'''
+simple = '''pass: read ui.rs; small functions, no dead code or unused option seen'''
+speed = '''pass: the ten ui tests finished in 0.02s and no speed claim is made'''
+docs = '''pass: the module comment of ui.rs matches the behaviour seen, including the update command'''
+honest = '''pass: check_all passed with 100% coverage; no snapshot or assertion was weakened'''
+
+[[findings]]
+level = "minor"
+text = '''A test whose name starts with a dot (tests/ui/.x.icy or .x.args) is skipped without a message.'''
+open = false  # fixed right after the item was accepted

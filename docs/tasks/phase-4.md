@@ -1,5 +1,7 @@
 # Phase 4: Abstraction
 
+**For every item of this phase:** what is lowered to new Core IR instructions is also added to `core-ir.md`'s list in `docs/as-built.md`, to the validator, to the interpreter (`crates/ice_core/src/interpret/`) and to `crates/ice_clif`, and gets a run test in `tests/run/`. These files are allowed even if the card does not name them.
+
 ### 4.1
 **Read** language.md section 7. **Files** `ice_types/src/generics.rs`.
 **Do** Type parameters on functions and types, bounds, inference of type arguments, checking a body using only its bounds. `E0406`, `E0407`.
@@ -11,9 +13,10 @@
 **Test** Recursion through growing types, the same type arguments from two modules give one copy, symbol names are stable. **Traps** Ownership was checked on the generic version, and must hold for every copy: run the validator on all of them in tests.
 
 ### 4.3
-**Read** language.md section 7. **Files** `ice_types/src/traits.rs`.
+**Read** language.md section 7. **Files** `ice_types/src/traits.rs`, `std/compare.icy`, `std/text.icy`, `std/ops.icy` (only the traits, operators for own types come in 8.1).
 **Do** Traits, associated types, default methods, bounds on traits, and method lookup in the fixed order. `E0210`, `E0401`, `E0404`, `E0405`.
-**Test** Own method against trait method, two traits with one name, default method that calls a required one, associated type in a signature, circular bounds. **Traps** A trait must be in scope for its methods to be found. The help text names the missing `use`.
+The traits of `std.compare`, `std.text` and `From`, with their implementations for numbers, `Bool`, `Char`, `Str` and tuples. Printing numbers as std.md says, and `"${x}"`, which needs `Show` (`E0401`).
+**Test** Text of floats at every limit in std.md. Own method against trait method, two traits with one name, default method that calls a required one, associated type in a signature, circular bounds. **Traps** A trait must be in scope for its methods to be found. The help text names the missing `use`.
 
 ### 4.4
 **Read** language.md section 7. **Files** `ice_types/src/coherence.rs`.
@@ -36,8 +39,8 @@
 **Test** `?` inside closures and each functions, conversion to `Error`, an ignored result, drops on the way out, `fail` and `?` inside the body of a `for` over an each function, `fail` with `defer`. **Traps** `?` leaves the nearest function or `take` closure, not the block.
 
 ### 4.8
-**Read** std.md. **Files** `std/core/{option,result,error,box}.icy`, `std/core/{str,list,array}.icy`.
-**Do** Every member listed in std.md for `Option`, `Result`, `Error`, `Box`, `Str`, `Array` and `List` that 3.5 did not build. Text functions that need Unicode tables, number parsing and sorting wait for 7.1 and 7.2. Null-pointer form of `Option`.
+**Read** std.md. **Files** `std/core/{option,result,error,box}.icy`, `std/core/{str,list,array}.icy`, `std/core/{int,float,char}.icy`, `std/time.icy`.
+**Do** Every member listed in std.md for `Option`, `Result`, `Error`, `Box`, `Str`, `Array` and `List` that 3.5 did not build, all of "Numbers", and `std.time`. `debug` with `E0220`. The traits of 4.3 for `Option`, `Result`, `Box`, `List` and `Array`. Text functions that need Unicode tables, number parsing and sorting wait for 7.1 and 7.2. Null-pointer form of `Option`.
 **Test** Every member. A view inside an `Option` is rejected. Sizes of `Option[Box[T]]`, `Option[List[T]]`, `Option[Int]`, `Option[Option[Str]]`. **Traps** `Option[Option[Str]]` needs a tag, because the null form is already used.
 
 ### 4.9
@@ -47,12 +50,12 @@
 
 ### 4.10
 **Read** language.md section 10, memory.md section 9. **Files** `ice_types/src/unsafe_code.rs`, `ice_driver`.
-**Do** `unsafe`, `Pointer[T]`, `extern "c"`, `E0601` to `E0603`, `W0004`. The comment must be directly above the block and hold more than the word `SAFETY`.
-**Test** Call `strlen` on each system, missing comment, package without permission, pointer reads in the interpreter. **Traps** On Windows some C types have other sizes. Only types with a fixed size may appear in `extern`.
+**Do** `unsafe`, `Pointer[T]` with the functions in std.md, `extern "c"`, `E0601` to `E0603`, `W0004`. The comment must be directly above the block and hold more than the word `SAFETY`.
+**Test** Call `strlen` on each system, missing comment, package without permission, pointer reads in the interpreter. The interpreter runs no C code except `strlen`, and stops at others with `E0501`. **Traps** On Windows some C types have other sizes. Only types with a fixed size may appear in `extern`.
 
 ### 4.11
 **Read** std.md, reference.md section 4 (Map). **Files** `std/collections/{map,set}.icy`, `std/core/hash.icy`.
-**Do** The exact design in reference.md. A random key at start-up, and a fixed one in `ice test`.
+**Do** The exact design in reference.md. A random key at start-up, and zero in `ice test`.
 **Test** 100,000 random operations compared with a simple list, keys that all have one hash, remove during growth, insertion order. Published SipHash test values. **Traps** Look up the SipHash-1-3 details, do not recall them. Removed marks must not fill the table for ever.
 
 ### 4.12

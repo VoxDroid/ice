@@ -1,0 +1,17 @@
+use std.io
+
+fn total(prices: [Int], tax) -> Int {
+    return 0
+}
+
+fn greet(user: User) {
+    let name = user.name user.age
+    print("Hello ${user["name"]}, you are ${user.age}")
+    let = 5
+    print("done")
+}
+
+struct User {
+    name: Str
+    age Int
+}

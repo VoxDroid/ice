@@ -1,0 +1,76 @@
+item = "0.8"
+commit = "52f4e9a8d4d9ec16f369c194731588a274251874"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, sixth fresh reviewer"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''Removed each REJECTED rule and about 30 other conditions of check_docs.py one at a time in a scratch clone: the script tests caught all rules; the six survivors that matter are listed as findings.'''
+
+[[attacks]]
+tried = '''24 inputs through find_problems: wrong case, wrong anchor, <a.md>, link titles, definitions, image in a link, ../../, %61, split <a href>, setext ='''
+result = '''All mistakes reported with line and advice; only an image alt text in a heading and a 4-space indented fence differ from GitHub'''
+
+[[attacks]]
+tried = '''Mutation run over check_docs.py, including dropping --cached, --others and --exclude-standard'''
+result = '''The three file list mutations and every rejected form were caught by tests'''
+
+[[attacks]]
+tried = '''Ticked 0.9 only inside a merge commit in a scratch clone, then ran check_reviews.py'''
+result = '''It stops with a TypeError traceback: fails closed'''
+
+[[attacks]]
+tried = '''check_review for a gate with rechecked = a, b, c, d, e'''
+result = '''No problem reported: the ids are counted but not looked up'''
+
+[criteria]
+complete = '''pass: each rule of card 0.8 is in check_docs.py and check_all.py runs it as the documents gate'''
+spec = '''pass: read check_docs.py against card 0.8; only exotic differences, listed as findings'''
+wall = '''pass: changes outside the card's files are check bug fixes, allowed by acceptance.md with relock reasons'''
+grounded = '''pass: traced E and D tables, reference.md section 2, memory.md section 11, as-built.md and the git ls-files rule to the card'''
+tests = '''pass: every rule has a good and a bad sample and mutations of each were caught; narrow gaps are findings'''
+safety = '''n/a: document and gate scripts only, no compiler or runtime code'''
+errors = '''pass: every document attack gave file, line and advice; the one traceback needs a tick inside a merge'''
+simple = '''pass: small functions; one redundant condition and one unused git flag are findings'''
+speed = '''pass: the document gate finishes at once on this repository and no speed claim is made'''
+docs = '''pass: module text of check_docs.py and the reopening steps of acceptance.md match behaviour'''
+honest = '''pass: check_all passed with 100% coverage; HEAD only adds samples and makes check_reviews stricter'''
+
+[[findings]]
+level = "minor"
+text = '''Test gaps: these mutations survive all script tests: dropping 'only backticks' for a closing fence; dropping 'name.endswith(".md") or' (documents outside docs, crates and tests would no longer be checked); not reducing a link in a heading for its anchor; CRLF replacement; resetting 'before' inside a fence.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''A tick made only in a merge commit makes check_reviews.py stop with TypeError at changed_after_review instead of a message.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''Gate 'rechecked' counts any different strings; they are not required to be accepted items of the phase.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''tools/test_tools.py, which is the 'gate script tests' gate, is not in LOCKED of check_reviews.py.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''A backtick in an attribute value that also holds '>' still hides an href: <a title="`>" href="missing.md" name="`">.'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''A fence indented four spaces is a fence for the script (as the card says) but indented code on GitHub, so a link after it can be skipped.'''
+open = false  # not changed: card 0.8 says that a fence may have any number of spaces before it
+
+[[findings]]
+level = "minor"
+text = '''An image in a heading gives another anchor than GitHub (alt text is counted).'''
+open = false  # fixed right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = '''read_history starts several git processes for each checklist commit (--parents output is unused), which will grow with the history; 'path.startswith("/")' in check_document is redundant.'''
+open = false  # fixed right after the item was accepted

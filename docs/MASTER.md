@@ -239,7 +239,7 @@ The complete, ordered task list is [CHECKLIST.md](../CHECKLIST.md). When every b
 Said plainly, so nobody mistakes the design for proof:
 
 - No part of Ice has been compiled or run. Only the grammar has been tested.
-- The memory rules have an informal argument, not a machine-checked proof. Two hostile reviews found 16 gaps, and the author found several more. The known ones are fixed. **Expect that more exist**: item 11.4 attacks the rules again before 1.0.
+- The memory rules have an informal argument, not a machine-checked proof. Hostile reviews and a line-by-line audit found 41 holes in the first rules, and the author found several more. The known ones are fixed. **Expect that more exist**: item 11.4 attacks the rules again before 1.0.
 - All of P1 to P5 are untested.
 - `Columns[T]` was measured as a layout in Rust (E9), not as an Ice feature.
 - Izel and Blood were compared from their documentation. Neither was run for this comparison.

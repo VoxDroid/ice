@@ -1,0 +1,56 @@
+item = "1.9"
+commit = "81aed1ae613ac1ddc6ea90e66faaf267211dd949"
+builder = "Opus 5.6 and Sonnet 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.9"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = "Twelve mutations, one at a time, with cargo test -p ice_fmt -p ice_cli -p ice_syntax. Ten were caught (printer.rs helps and own_line, builder.rs empty lines and comment space, items.rs use grouping and single-name braces, expressions.rs if blocks and x.0 .1, check.rs comment count, statements.rs is_closed). Removing set_permissions and sync_all in ice_cli/src/fmt.rs survived on Windows; the permission test is cfg(unix)."
+
+[[attacks]]
+tried = "Every rule of style.md with small programs in files, formatted twice with a release ice fmt"
+result = "Rules hold except the indentation of the first call of a broken chain (finding 1)."
+
+[[attacks]]
+tried = "Comment and line-break injection: 2748 variants of a dense 40-line program, 6000 variants of 49 sources with \\r\\n and multi-byte text, three seeds, 4000 variants with long names"
+result = "No compiler bug, no unstable file, no lost or doubled comment. Comments change neighbours only where use lines and names are sorted."
+
+[[attacks]]
+tried = "Files: read-only, file with a syntax error next to a good one, byte order mark, invalid UTF-8, missing file, 246-character name, hard link, --check with --json and --quiet"
+result = "Originals stay on every failure and no temporary file is left. A hard link is split and a very long name cannot be written (exotic)."
+
+[[attacks]]
+tried = "Depth 250 to 100000 with the debug binary; 2.7 MB of functions, 300000 comment lines, 50000 use lines, deep nesting with the release binary"
+result = "No stack overflow. All under 2.5 s. Output over 16 MiB from a small file reports E0009 against the input (finding 3)."
+
+[criteria]
+complete = "pass: ice fmt, --check, PATHS, project default, temporary file and rename all work when run"
+spec = "fail: style.md indentation does not hold for the first call of a broken chain, finding 1"
+wall = "fail: choices style.md leaves open were made without a blocker, such as the empty line added between two associated types of a trait; only two long-line points are logged"
+grounded = "pass: traced width 100 and indent 4 (style.md), E0702 and exit 70 (reference.md 2 and 3), --check exit 1 (reference.md 8)"
+tests = "pass: ten of twelve mutations failed a test; no test covers a closure or list in the first call of a chain"
+safety = "n/a: no change to ownership, code generation, runtime, std or memory.md"
+errors = "pass: syntax errors, unreadable and unwritable files give a code and reason; one wrong E0009 case is minor"
+simple = "pass: builder, doc, printer and check are separate, Clippy passes, no unused option seen"
+speed = "pass: measured, 2.7 MB in 2.5 s and 300000 comment lines in 0.3 s with the release build"
+docs = "pass: as-built.md states the 16 MiB thread; CHANGELOG.md does not mention ice fmt, minor"
+honest = "pass: gates.lock relock only adds the format comparison; no test or checklist text weakened"
+
+[[findings]]
+level = "major"
+text = "In a broken chain, everything inside the first call is indented one level too far: `spawn(|| {\\n work()\\n }).join()` gives the body at 12 spaces and `})` at 8 although `spawn(|| {` starts at 4. Also the arguments and `)` of `let r = make(aaa, ...).build()`. expressions.rs postfix puts the head's own call inside the Nest."
+open = true
+
+[[findings]]
+level = "minor"
+text = "An own-line comment inside a broken statement without a chain removes the indentation: `let n = user\\n// c\\n.name()` is written with comment and `.name()` at the level of `let`."
+open = true
+
+[[findings]]
+level = "minor"
+text = "When the result would pass 16 MiB, the message says the input file is larger than 16 MiB (check.rs same_program)."
+open = true
+
+[[findings]]
+level = "minor"
+text = "No test on Windows notices that replace() keeps permissions; CHANGELOG.md does not mention ice fmt."
+open = true

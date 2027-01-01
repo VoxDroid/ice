@@ -1,0 +1,38 @@
+# Copy to docs/reviews/<item id>.toml, for example 3.8.toml. Rules: docs/implementation/acceptance.md
+item = "1.2"
+commit = "b49f6ab72f4fca995b811b85b0cce1905fd91ff4"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, third reviewer of 1.1 and 1.2"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = """Replaced diagnostics.dedup() in Sink::finish: diagnostic::tests::the_order_of_adding_does_not_matter failed. Removed visible() from help in both writers: hidden_characters_never_reach_the_terminal and json_can_be_read_back failed. Restored with git checkout."""
+
+[[attacks]]
+tried = '''3,000 random diagnostics over 1 to 3 files with random spans (also past the end), labels, hidden characters and quotes in messages and path; Json parsed with Python json, Plain checked for control and direction characters'''
+result = '''All 3,000 JSON lines parse, no raw control or separator characters, no panic'''
+
+[[attacks]]
+tried = '''One message holding every Unicode character, written as Json, parsed with Python and checked by general category'''
+result = '''Valid JSON; 33 format characters stay raw: U+0600-0605, U+06DD, U+070F, U+0890-0891, U+08E2 (they have pictures) and U+110BD, U+110CD, U+13430-1343F, U+1BCA0-1BCA3 (see finding)'''
+
+[[attacks]]
+tried = '''Warnings through Sink and Plain: a span over five lines with labels on its first and third line and in another file, a label list in reverse order, a tab line ending with CRLF, an empty span after the last line break'''
+result = '''Order, ... lines, second file block, underline columns and the empty caret all follow reference.md section 3'''
+
+[criteria]
+complete = '''pass: Code enum with number and level, file errors to messages (bad_file), Diagnostic, Sink with sort and dedup, 50 limit in render, plain, coloured and JSON writers'''
+spec = '''pass: compared render.rs with reference.md section 3 line by line: gutter, labels, multi-line, other files, tabs, U+FFFD, colours, JSON keys and nulls, \u{...} now also in JSON; one exotic gap listed'''
+wall = '''pass: diagnostic.rs and render.rs as named; code.rs and render/tests.rs are file splits nobody outside can notice; no design choice found'''
+grounded = '''pass: traced 50 and `and N more` (reference.md 1), colour numbers, JSON key order, gutter rule (reference.md 3), codes (test reads both documents)'''
+tests = '''pass: exact output tests for every case on the card, JSON read back, tables checked; both deliberate breaks failed tests'''
+safety = '''n/a: message output only; no unsafe code'''
+errors = '''pass: no panic for spans past the end or inside characters; a closed output returns an io error'''
+simple = '''pass: one Painter for people and one JSON function; no dead code or unused options seen'''
+speed = '''pass: sort is n log n, people output formats only 50 messages; line length costs are the accepted ones'''
+docs = '''pass: doc comments match the behaviour seen; no explain pages or changelog entries are due yet'''
+honest = '''pass: b49f6ab changes render.rs, its tests and the two verdict files only; no gate or snapshot weakened, check_all.py passed'''
+
+[[findings]]
+level = "minor"
+text = '''is_hidden() in render.rs misses the zero-width format characters U+110BD, U+110CD, U+13430-1343F and U+1BCA0-1BCA3, so they reach messages and code lines raw. Reproduce: render a message "a\u{1BCA0}b" with Format::Plain. Exotic input.'''
+open = false  # fixed right after the item was accepted

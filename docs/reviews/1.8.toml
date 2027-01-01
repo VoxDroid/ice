@@ -1,0 +1,61 @@
+item = "1.8"
+commit = "f3fac1f5a32759770d06c71f3cfbeef8b6f0df04"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, third reviewer of 1.8"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = "11 mutations, one at a time, cargo test -p ice_syntax --lib with a 60 s limit. Caught: the `;` after an attribute in is_item, `lowest`, `line_column + 1`, continues_line after `;`, the branch that skips a `}` without its `{`, the character arm of meant_end. Survived: first_column order, the whole `column < first_column` rule, `>=` for the item column, unclosed.clear(), `== \"(\"` in is_closed."
+
+[[attacks]]
+tried = "40,000 programs from grammar.lark (seed 9191), each with the same line breaks indented by brace depth, not indented and indented at random; dump-tree output compared wherever one of the three is clean (4,153 clean in the first form)."
+result = "4 differing outputs, all only the dump printing the source text of a negative literal that spans a line break; the trees are the same. An extern function in impl and trait, unindented, with pub and an attribute, gives no error."
+
+[[attacks]]
+tried = "A normally indented 39-line program with one mistake (about 30 kinds: deleted `{`, `}`, `if` head, extra `}` or `)`, unclosed text, `elif`, `&&`, trailing operator) plus one mistake in the last function, and two with 4 and 5 mistakes."
+result = "Each single case gave exactly 2 errors and the mistake in the last function was always found. The multiple ones gave 5 of 5 and 4 of 4 at the right lines."
+
+[[attacks]]
+tried = "About 30 more normally indented programs: missing closure, match, impl and if braces, stray `}` in a function and in an impl, missing `fn`, misspelt keywords, Rust habits, tabs, CRLF, `{` on its own line."
+result = "Counts and places are sensible and no cascade was seen. Extra or hidden errors only in the cases listed as findings."
+
+[[attacks]]
+tried = "Broken files of 100,000 lines or repeats (open functions, attributes, nested if, one-line nested if, stray `)`, bad texts, members, open calls) in a release build."
+result = "All under 0.1 s, no loop and no crash."
+
+[criteria]
+complete = "pass: five mistakes give five errors, and a missing `}` in the first function still finds the error in the third (five-mistakes and missing-brace snapshots pass)."
+spec = "pass: recovery is at `;`, `}` and item words (compiler.md section 2), makes Node::Error; no clean program changed with indentation; check_all.py passes."
+wall = "pass: parser files plus the lexer for E0106 ends, tree and dump for the error node, one ice_cli expectation and a stricter comparison with a recorded relock."
+grounded = "pass: E0101, E0102, E0106, E0110 and depth 256 traced to reference.md; the 8 MiB stack and snapshot place to as-built.md."
+tests = "pass: the card's two cases and the extern case are tested, 6 of 11 mutations caught, coverage 100%; some heuristic rules are not pinned (minor finding)."
+safety = "n/a: only syntax crates changed, which have no unsafe and decide nothing about memory."
+errors = "pass: every attack gave a code, a place and a reason and no crash; weak cases are listed as minor."
+simple = "pass: one function reads entries and one skips a bad one; Clippy passes in check_all.py."
+speed = "pass: 100,000-line broken files parse in under 0.1 s in a release build, and no speed claim is made."
+docs = "pass: the as-built.md statement that indentation never matters without a mistake held in the attacks, and extern members are accepted."
+honest = "pass: no gate, snapshot or checklist text weakened; the snapshot place is written down in as-built.md."
+
+[[findings]]
+level = "minor"
+text = "A bad statement that starts in the middle of a line and has a multi-line block gives a spurious error and skips code. `fn f() {\\n    a(); if c {\\n        d()\\n    } else q {\\n        w()\\n    }\\n    b(1 2)\\n    e(3 4)\\n}` gives `expected {` and then `expected an item` at `b`; `e(3 4)` is not reported."
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "parser.rs line_column assumes that later calls ask for later tokens. After a recovery inside a nested block, the recovery of the outer entry asks for an earlier token and gets the inner line's column. In the program above, with `if d {\\n let = 2\\n }` in place of `d()`, the outer entry is judged by column 12 instead of 4."
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "Rules of the recovery are not pinned by tests: the `column < first_column` return in recovering_entries can be removed with all tests green, as can unclosed.clear() in recover; `[` around a brace in is_closed is not tested either."
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "A second mistake can stay hidden until the first is fixed. `fn f() {\\n    let = 1\\n    }\\n    b()\\n}` gives 1 error (the stray `}` is skipped). `fn f() {\\n    if x {\\n        a()\\n    let = 1\\n    b(1 2)\\n}` gives 1 error: neither the missing `}` nor `b(1 2)`."
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
+
+[[findings]]
+level = "minor"
+text = "A `match` without its `}` followed by `let y = 1` says only that `let` is a reserved word, which does not point to the missing brace."
+open = false  # fixed, tested or described in as-built.md right after the item was accepted

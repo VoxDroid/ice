@@ -1,7 +1,6 @@
 """Fail if the locked design changed without the owner's approval.
 
 Usage: python tools/check_design.py                     check (agents and CI)
-       python tools/check_design.py --trust KEY.pub     owner only: require signatures by this key
        python tools/check_design.py --approve "reason"  owner only: accept the current design
 Rules: docs/implementation/hard-wall.md
 """
@@ -10,9 +9,12 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LOCK, SIGNATURE, SIGNERS = "tools/design.lock", "tools/design.lock.sig", "tools/owner_signers"
+LOCK, SIGNATURE = "tools/design.lock", "tools/design.lock.sig"
+# The owner's public key. It stands here and not in a file of its own, so that it cannot go missing unnoticed.
+OWNER_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILs4aHRrHHlBbueznBGbgtxUHsJaPrlTTBgVQyf1nIKS"
 SPACE = "ice-design"  # a signature made for something else does not count
 
 
@@ -36,53 +38,46 @@ def fingerprint(root: pathlib.Path) -> dict[str, str]:
     return result
 
 
-def signature_problem(root: pathlib.Path) -> str | None:
-    if not (root / SIGNERS).exists():
-        return None
+def signature_problem(root: pathlib.Path, key: str) -> str | None:
     if not (root / SIGNATURE).exists():
         return "the design lock is not signed by the owner"
-    command = ["ssh-keygen", "-Y", "verify", "-f", str(root / SIGNERS), "-I", "owner", "-n", SPACE,
-               "-s", str(root / SIGNATURE)]
-    content = (root / LOCK).read_bytes().replace(b"\r\n", b"\n")
-    if subprocess.run(command, input=content, capture_output=True).returncode:
-        return "the signature on the design lock is wrong"
-    return None
+    with tempfile.TemporaryDirectory() as folder:
+        signers = pathlib.Path(folder) / "signers"
+        signers.write_text(f'owner namespaces="{SPACE}" {key}\n', encoding="utf-8", newline="\n")
+        command = ["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", "owner", "-n", SPACE,
+                   "-s", str(root / SIGNATURE)]
+        content = (root / LOCK).read_bytes().replace(b"\r\n", b"\n")
+        try:
+            valid = subprocess.run(command, input=content, capture_output=True).returncode == 0
+        except FileNotFoundError:
+            return "ssh-keygen was not found. Install OpenSSH."
+    return None if valid else "the signature on the design lock is wrong"
 
 
-def find_problems(root: pathlib.Path) -> list[str]:
+def find_problems(root: pathlib.Path, key: str) -> list[str]:
     old, now = json.loads((root / LOCK).read_text(encoding="utf-8"))["files"], fingerprint(root)
     changed = [name for name in sorted({**old, **now}) if old.get(name) != now.get(name)]
     problems = [f"{name} is locked and was changed. See docs/implementation/hard-wall.md" for name in changed]
-    problem = signature_problem(root)
+    problem = signature_problem(root, key)
     return problems + ([problem] if problem else [])
 
 
-def approve(root: pathlib.Path, reason: str, key: str | None) -> int:
+def approve(root: pathlib.Path, reason: str, private_key: str) -> int:
     lock = root / LOCK
     reasons = json.loads(lock.read_text(encoding="utf-8"))["reasons"] if lock.exists() else []
     text = json.dumps({"files": fingerprint(root), "reasons": [*reasons, reason]}, indent=1) + "\n"
     lock.write_text(text, encoding="utf-8", newline="\n")
-    if not (root / SIGNERS).exists():
-        return 0
     (root / SIGNATURE).unlink(missing_ok=True)
-    key = key or str(pathlib.Path.home() / ".ssh/ice_owner")
-    return subprocess.run(["ssh-keygen", "-Y", "sign", "-f", key, "-n", SPACE, str(lock)]).returncode
+    return subprocess.run(["ssh-keygen", "-Y", "sign", "-f", private_key, "-n", SPACE, str(lock)]).returncode
 
 
-def main(arguments: list[str], root: pathlib.Path = ROOT) -> int:
+def main(arguments: list[str], root: pathlib.Path = ROOT, key: str = OWNER_KEY) -> int:
     match arguments:
-        case ["--trust", public_key]:
-            kind, data = pathlib.Path(public_key).expanduser().read_text(encoding="utf-8").split()[:2]
-            line = f'owner namespaces="{SPACE}" {kind} {data}\n'
-            (root / SIGNERS).write_text(line, encoding="utf-8", newline="\n")
-            print("signatures are now required. Next: --approve \"reason\"")
-            return 0
-        case ["--approve", reason, *key] if len(reason) >= 10:
-            return approve(root, reason, key[0] if key else None)
+        case ["--approve", reason, *private_key] if len(reason) >= 10:
+            return approve(root, reason, *(private_key or [str(pathlib.Path.home() / ".ssh/ice_owner")]))
         case []:
-            problems = find_problems(root)
-            state = "signed" if (root / SIGNERS).exists() else "not signed, see hard-wall.md"
-            print("\n".join(problems) or f"the design is unchanged ({state})")
+            problems = find_problems(root, key)
+            print("\n".join(problems) or "the design is unchanged and signed by the owner")
             return int(bool(problems))
     print(__doc__)
     return 2

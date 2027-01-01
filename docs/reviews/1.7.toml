@@ -1,0 +1,42 @@
+item = "1.7"
+commit = "cc813b2203d692491ba353c8a6821833374c8777"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, fourth reviewer of 1.7"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = '''One mutation at a time, cargo test -p ice_syntax --lib, each undone. A test failed for: broken part to end of file, `<=` to `<` in is_result_of, E0008 exemption removed, E0111 exemption removed, empty text parts kept, `{` removed from the hole end set, escape skip removed in find_dollar_brace, input not restored after a hole, lexer errors of a hole ignored, line_is_broken not called. One survived: the broken part starting at text.start instead of text.end, which changes nothing, because a Text token holds no lexer error except the exempt E0008.'''
+
+[[attacks]]
+tried = '''Through parse, with CRLF: `$${price}`, `${a:.2}`, `${a = 1}`, chained `<`, `x.join(", ")`, escaped quotes, `m['k']`, a ternary, `{$x} $\{x}`, CJK, emoji, no-break space, CR and NUL in a hole, `${return}`, `${-}`, `${a..}`, `${)}`, `${a]}`, `${x as Int}`, several holes with a bad second one'''
+result = '''Every mistake is reported inside the text at a sensible byte place. Quotes in holes give one E0106. A lone CR in a hole counts as a space. No panic.'''
+
+[[attacks]]
+tried = '''600,000 random damaged texts from quotes, `${`, brackets, backslashes, `//`, a hidden direction character, CRLF, CR, multi-byte characters and `@ # ; =`, comparing lex with parse and checking that every span is on a character boundary'''
+result = '''416,343 texts had a lexer error or an Error token and none passed parse without an error. All spans valid, no panic.'''
+
+[[attacks]]
+tried = '''A quote in a hole combined with other things: "\q ${c.join("\n")}", "${a("\q")}", "${c.join("\n")} \q", g(x "${c.join("\n")}"), a second hole after a chained comparison'''
+result = '''One error per cause, except "\q ${c.join("\n")}", which gives E0003 and a stray E0001 (finding below). The missing comma case gives two errors for two mistakes.'''
+
+[criteria]
+complete = "pass: interpolate.rs has no stub; texts_have_parts and bad_parts_of_texts_are_explained cover each input of the card"
+spec = "pass: E0106 has the message of reference.md section 2; `$` without `{`, escapes, no quotes or braces match language.md 2.2 in tests and attacks"
+wall = "pass: parser.rs, lexer.rs, tree.rs, dump.rs and lib.rs are plumbing to use the normal parser; the pattern and test-name question stays in blockers.md"
+grounded = "pass: traced E0106, E0110, E0111 (reference.md 1 and 2), `$` rule and escapes (language.md 2.2), help about quotes and braces (card)"
+tests = "pass: ten of eleven mutations made a test fail and the survivor is equivalent; `}` before a quote is now tested"
+safety = "n/a: only ice_syntax changed, with no unsafe code and no ownership checking"
+errors = "pass: quotes in holes, also after `}` or `{`, give one E0106 with help; no silent acceptance or panic in 600,000 random texts"
+simple = "pass: one short module that reuses the lexer and expression parser; lex and lex_part share all_tokens"
+speed = "pass: by reading, each part is scanned a fixed number of times, and is_result_of is a binary search; no speed claim"
+docs = "pass: tree.rs documents TextPart and Text; CHANGELOG.md lists no compiler internals and no ice command parses yet"
+honest = "pass: check_all.py passes, lines 2212/2212 and branches 410/410; no tool, CI or checklist change in the diff; the open question is in blockers.md"
+
+[[findings]]
+level = "minor"
+text = '''If the text before an inner quote has its own lexer error, the line is not marked as broken: "\q ${c.join("\n")}" gives E0003 and then E0001 for the `\` that the quote exposed, and no E0106. It needs two mistakes in one text.'''
+open = true
+
+[[findings]]
+level = "minor"
+text = '''For "${m["k"]}" the label says "`${` is not closed", although the user wrote the `}`. The help explains that quotes cannot stand there, but the label could name the quote.'''
+open = false  # the label now says: not closed before the text ends

@@ -1,0 +1,33 @@
+# Copy to docs/reviews/<item id>.toml, for example 3.8.toml. Rules: docs/implementation/acceptance.md
+item = "1.1"
+commit = "b49f6ab72f4fca995b811b85b0cce1905fd91ff4"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, third reviewer of 1.1 and 1.2"
+verdict = "accept"
+gates_passed = true
+broke_on_purpose = """In File::line removed the strip_suffix of '\\r': file::tests::both_line_breaks_end_a_line, file::tests::lines_have_no_line_break and render::tests::a_line_break_at_the_end_marks_nothing_more failed. Restored with git checkout."""
+
+[[attacks]]
+tried = '''Temporary release test: position(), line(), line_count() and text() against a naive reference on 20,000 random texts with 1 to 4 byte characters, CR, LF, CRLF, tab, NUL and byte order mark, every byte and two past the end'''
+result = '''559,319 positions and all lines agree, no panic'''
+
+[[attacks]]
+tried = '''UTF-16 byte order mark, overlong form, encoded surrogate, code point past U+10FFFF, cut byte order mark; 16 MiB of line breaks after a byte order mark, then one byte more'''
+result = '''All five give NotUtf8; 16 MiB loads with 16,777,214 lines in 152 ms; one byte more gives TooLarge'''
+
+[[attacks]]
+tried = '''Interner with a 16 MiB name, the empty name, a NUL name, composed and decomposed accented e'''
+result = '''All stay distinct and the long text reads back unchanged'''
+
+[criteria]
+complete = '''pass: FileId(u32), Span{file,start,end}, FileTable::add/get, File::position/line, Name(u32) with Interner, FileError for size and UTF-8, byte order mark removed (file.rs, span.rs, name.rs); no todo or stub'''
+spec = '''pass: limit 16 MiB (reference.md section 1), columns from 1 count characters (section 3), spans count bytes, \r before \n is not part of the line'''
+wall = '''pass: the code is in lib.rs, file.rs, span.rs, name.rs that the card names; nothing undecided by the design found'''
+grounded = '''pass: traced 16 MiB (reference.md 1), E0007 and E0009 (reference.md 2), column rule (reference.md 3), FileId(u32) and Name(u32) (card), dependencies none (compiler.md 1)'''
+tests = '''pass: card cases all present (1 to 4 byte characters, CRLF, empty, no final newline, end position, 100,000 names); the deliberate break failed three tests'''
+safety = '''n/a: no unsafe code and no ownership rule lives in ice_base'''
+errors = '''pass: bad bytes and large files give FileError; positions past the end clamp to the end; no panic in the random test'''
+simple = '''pass: line start table with binary search and one HashMap interner; no unused code seen'''
+speed = '''pass: loading is one pass (16 MiB in 152 ms); a lookup is a binary search plus work on one line, which is the accepted cost'''
+docs = '''pass: doc comments of position and line agree with the naive reference; nothing user visible for the changelog'''
+honest = '''pass: b49f6ab changes no file of 1.1; check_all.py passed with 100% lines, regions, functions and branches'''

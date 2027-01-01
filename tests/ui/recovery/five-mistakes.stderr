@@ -1,0 +1,35 @@
+error[E0101]: expected `:`, found `)`
+  --> five-mistakes.icy:3:28
+   |
+ 3 | fn total(prices: [Int], tax) -> Int {
+   |                            ^
+   |
+
+error[E0101]: expected `}`, found a name
+  --> five-mistakes.icy:8:26
+   |
+ 8 |     let name = user.name user.age
+   |                          ^^^^
+   |
+
+error[E0106]: bad `${}` in text
+  --> five-mistakes.icy:9:25
+   |
+ 9 |     print("Hello ${user["name"]}, you are ${user.age}")
+   |                         ^ `"` cannot stand inside `${...}`
+   |
+help: quotes and braces cannot stand inside `${...}`: give the value a name with `let`, and use the name here
+
+error[E0101]: expected a pattern, found `=`
+   --> five-mistakes.icy:10:9
+    |
+ 10 |     let = 5
+    |         ^
+    |
+
+error[E0101]: expected `:`, found a name
+   --> five-mistakes.icy:16:9
+    |
+ 16 |     age Int
+    |         ^^^
+    |

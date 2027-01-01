@@ -1,0 +1,12 @@
+fn first(count: Int) {
+    if count > 3 {
+        print("many")
+}
+
+fn second() {
+    print("fine")
+}
+
+fn third() {
+    let total = 1 +
+}
