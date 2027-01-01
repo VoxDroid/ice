@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ice_base::Format;
 
 use super::*;
-use crate::{ERRORS, OUTPUT_FAILED, USAGE, dispatch};
+use crate::{OUTPUT_FAILED, USAGE, dispatch};
 
 const UGLY: &str = "fn f() {a}";
 const TIDY: &str = "fn f() { a }\n";
@@ -160,7 +160,7 @@ fn a_read_only_file_stays_as_it_is() {
     permissions.set_readonly(true);
     fs::set_permissions(&path, permissions.clone()).expect("permissions are set");
     let (code, _, err) = ice_fmt(&[&path]);
-    assert_eq!(code, ERRORS);
+    assert_eq!(code, crate::ERRORS);
     assert!(err.starts_with("error[E0702]: cannot write `"), "{err}");
     assert_eq!(read(&path), UGLY);
     assert!(fs::metadata(&path).expect("the file exists").permissions().readonly());
