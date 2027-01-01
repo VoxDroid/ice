@@ -36,8 +36,6 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
     let mut tokens = lex(files, file, sink);
     tokens.retain(|token| !token.kind.is_trivia());
     let text = files.get(file).text();
-    let count = |kind| tokens.iter().filter(|token| token.kind == kind).count();
-    let is_brace_missing = count(TokenKind::LeftBrace) > count(TokenKind::RightBrace);
     let end = small(text.len());
     let end = Span { file, start: end, end };
     let mut parser = Parser {
@@ -46,8 +44,8 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
         depth: 0,
         deepest: 0,
         tree: Tree::default(),
-        is_brace_missing,
-        has_recovered: false,
+        item_column: 0,
+        line: (0, 0),
         sink,
     };
     parser.start();
@@ -72,10 +70,10 @@ pub(crate) struct Parser<'a> {
     /// The depth of the deepest token since the last chain began. See [`Parser::in_chain`].
     pub(crate) deepest: usize,
     pub(crate) tree: Tree,
-    /// Whether the file has more `{` than `}`. Then an item inside of a block shows where a `}` is missing.
-    is_brace_missing: bool,
-    /// Whether tokens have been skipped after a mistake.
-    has_recovered: bool,
+    /// The column of the innermost item that is being read.
+    item_column: usize,
+    /// A token and the column in which its line begins. See [`Parser::line_column`].
+    line: (usize, usize),
     sink: &'a mut Sink,
 }
 
@@ -353,27 +351,38 @@ impl Parser<'_> {
     ) -> Parsed<Vec<NodeId>> {
         let close = if level == Level::File { None } else { Some(TokenKind::RightBrace) };
         let mut entries = Vec::new();
+        let mut lowest = usize::MAX;
         while self.kind() != close {
-            let (start, first, open) = (self.here(), self.input.at, self.input.open.len());
-            let is_outside = level == Level::Parts || level == Level::Members && !self.is_member();
-            if is_outside && self.is_brace_missing && self.is_item_start(false) {
+            let column = self.column();
+            // Then the columns show that a `}` is missing before this item.
+            let is_left = column.is_some_and(|column| column <= self.item_column);
+            if level != Level::File && is_left && self.is_item(level) {
                 return Err(self.fail("`}`"));
+            }
+            let (start, first, open) = (self.here(), self.input.at, self.input.open.len());
+            let outer_column = self.item_column;
+            if level != Level::Parts {
+                self.item_column = column.unwrap_or(outer_column);
             }
             let result = entry(self).and_then(|node| {
                 let is_separated = self.kind().is_some_and(|kind| separators.contains(&kind));
                 self.input.at += usize::from(is_separated);
-                // After an unclosed `(`, line breaks make no `;` any more.
-                let is_next =
-                    self.has_recovered && level != Level::Parts && self.is_item_start(true);
-                if is_separated || is_next || self.kind() == close {
+                if is_separated || self.kind() == close {
                     return Ok(node);
                 }
                 Err(self.fail(if level == Level::File { "`;`" } else { "`}`" }))
             });
+            self.item_column = outer_column;
+            // Between items, a line that is indented more than the items before belongs to the last of them.
+            lowest = if level == Level::Parts {
+                usize::MAX
+            } else {
+                lowest.min(column.unwrap_or(lowest))
+            };
             entries.push(match result {
                 Ok(node) => node,
                 Err(Failed) => {
-                    self.recover(level, first, open)?;
+                    self.recover(level, first, open, column.map(|column| column.min(lowest)))?;
                     self.add(Node::Error, start)
                 }
             });
@@ -381,30 +390,61 @@ impl Parser<'_> {
         Ok(entries)
     }
 
-    /// Skips the rest of a bad entry: up to its `;`, the `}` around it, or the next item. The entry began at the token
-    /// `first`, when `open` brackets were open. Fails if only an outer level can go on.
-    fn recover(&mut self, level: Level, first: usize, open: usize) -> Parsed<()> {
+    /// Skips the rest of a bad entry, which began at the token `first`, when `open` brackets were open. Fails if only an
+    /// outer level can go on.
+    ///
+    /// If the entry began a line, in `entry_column`, the indentation shows where it ends, because after a mistake the
+    /// brackets may not fit. Otherwise it ends at its `;`, or before the `}` around it.
+    fn recover(
+        &mut self,
+        level: Level,
+        first: usize,
+        open: usize,
+        entry_column: Option<usize>,
+    ) -> Parsed<()> {
         use TokenKind::{
             LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket, RightParen, Semicolon,
         };
-        self.has_recovered = true;
-        let unclosed = self.input.open.split_off(open);
         let kind_of = |bracket: &Span| match self.source(*bracket) {
             "{" => LeftBrace,
             "[" => LeftBracket,
             _ => LeftParen,
         };
-        let mut unclosed: Vec<TokenKind> = unclosed.iter().map(kind_of).collect();
+        let mut unclosed: Vec<TokenKind> = self.input.open[open..].iter().map(kind_of).collect();
+        self.input.open.truncate(open);
         let mut braces = unclosed.iter().filter(|&&kind| kind == LeftBrace).count();
+        let line_column = self.line_column(first);
         while let Some(kind) = self.kind() {
-            let is_level = braces == 0 && level != Level::Parts;
-            if (braces == 0 || self.is_brace_missing) && self.is_item_start(is_level) {
-                let can_start = level == Level::File || level == Level::Members && self.is_member();
-                if can_start && self.input.at > first {
-                    return Ok(());
+            let column = self.column().filter(|_| self.input.at > first);
+            // An entry in the middle of a line belongs to braces that were opened in this line.
+            let lowest = entry_column.unwrap_or(line_column + 1);
+            let is_left = level != Level::File && column.is_some_and(|column| column < lowest);
+            // In `} }`, the first one closes what the entry has opened in the same line.
+            let is_inner =
+                entry_column.is_none() && braces > 0 && self.kind_after(1) == Some(RightBrace);
+            if is_left && kind != RightBrace {
+                return Err(Failed);
+            }
+            if is_left && !is_inner {
+                return Ok(());
+            }
+            if let (Some(column), Some(entry_column)) = (column, entry_column) {
+                if kind == RightBrace && column <= entry_column && braces > 0 {
+                    // It closes all that the entry has opened, also if a `}` is missing.
+                    braces = 0;
+                    unclosed.clear();
+                    self.skip();
+                    continue;
                 }
-                if self.is_brace_missing {
-                    return Err(Failed);
+                if kind == RightBrace && column > self.item_column && braces == 0 {
+                    // Its `{` is missing.
+                    self.skip();
+                    continue;
+                }
+                let can_start = braces == 0 || level != Level::Parts && self.is_item(Level::Parts);
+                let is_next = kind != RightBrace && !self.continues_line() && can_start;
+                if column <= entry_column && is_next {
+                    return Ok(());
                 }
             }
             match kind {
@@ -412,8 +452,7 @@ impl Parser<'_> {
                     braces += usize::from(kind == LeftBrace);
                     unclosed.push(kind);
                 }
-                RightParen if unclosed.last() == Some(&LeftParen) => _ = unclosed.pop(),
-                RightBracket if unclosed.last() == Some(&LeftBracket) => _ = unclosed.pop(),
+                RightParen | RightBracket => _ = unclosed.pop_if(|kind| *kind != LeftBrace),
                 RightBrace if braces > 0 => {
                     braces -= 1;
                     while unclosed.pop() != Some(LeftBrace) {}
@@ -421,7 +460,8 @@ impl Parser<'_> {
                 RightBrace if level != Level::File => return Ok(()),
                 Semicolon if unclosed.is_empty() => {
                     self.skip();
-                    if !self.continues_line() {
+                    let is_decided_by_column = entry_column.is_some() && self.column().is_some();
+                    if !is_decided_by_column && !self.continues_line() {
                         return Ok(());
                     }
                     continue;
@@ -433,63 +473,71 @@ impl Parser<'_> {
         if level == Level::File { Ok(()) } else { Err(Failed) }
     }
 
-    /// Whether the next token is the first of an item: its word stands first in a line, or after `;`, `{` or
-    /// `}`. Its attributes count only if asked for, because fields have them too.
-    fn is_item_start(&self, or_attribute: bool) -> bool {
-        use TokenKind::{
-            At, Const, Copy, Enum, Extern, Fn, Impl, LeftBrace, LeftParen, Pub, RightBrace,
-            Semicolon, Static, Struct, Test, Trait, Type, Unsafe, Use,
-        };
-        let is_first = self.input.at.checked_sub(1).is_none_or(|before| {
-            let Token { kind, span } = self.input.tokens[before];
-            matches!(kind, Semicolon | LeftBrace | RightBrace)
-                || self
-                    .source(Span { start: span.end, end: self.here().start, ..span })
-                    .contains('\n')
-        });
-        let word = usize::from(self.kind() == Some(Pub));
-        let after = self.kind_after(word + 1);
-        is_first
-            && match self.kind_after(word) {
-                // Without a name it is a type.
-                Some(Fn) => after != Some(LeftParen),
-                Some(Unsafe) => after == Some(Fn),
-                Some(At) => or_attribute,
-                Some(kind) => matches!(
-                    kind,
-                    Const
-                        | Copy
-                        | Enum
-                        | Extern
-                        | Impl
-                        | Static
-                        | Struct
-                        | Test
-                        | Trait
-                        | Type
-                        | Use
-                ),
-                None => false,
-            }
+    /// The column of the next token if it is the first in its line.
+    fn column(&self) -> Option<usize> {
+        self.column_of(self.input.at, self.here())
     }
 
-    /// Whether the next token is a symbol that no entry starts with, such as `=`. Then it belongs to the line before.
-    fn continues_line(&self) -> bool {
-        use TokenKind::{At, Bar, LeftBracket, LeftParen, Minus, RightBrace, Tilde};
-        self.kind().is_some_and(|next| {
-            TokenKind::SYMBOLS.iter().any(|&(symbol, _)| symbol == next)
-                && !matches!(next, At | Bar | LeftBracket | LeftParen | Minus | RightBrace | Tilde)
-        })
+    /// The column of a token if it is the first in its line. The first token of a file is in column 0.
+    fn column_of(&self, at: usize, token: Span) -> Option<usize> {
+        let Some(before) = at.checked_sub(1) else { return Some(0) };
+        let before = self.input.tokens[before].span.end;
+        let gap = &self.text[before as usize..token.start as usize];
+        gap.rfind('\n').map(|line_break| gap.len() - line_break - 1)
     }
 
-    /// Whether an item that starts here can stand in a `trait` or an `impl`.
-    fn is_member(&self) -> bool {
-        use TokenKind::{At, Const, Fn, Pub, Type, Unsafe};
-        let word = usize::from(self.kind() == Some(Pub));
-        match self.kind_after(word) {
-            Some(Const) => matches!(self.kind_after(word + 1), Some(Fn | Unsafe)),
-            kind => matches!(kind, Some(At | Fn | Type | Unsafe)),
+    /// The column in which the line of a token begins. Goes on from the last call, so that a long line is read once.
+    fn line_column(&mut self, token: usize) -> usize {
+        for at in self.line.0..=token {
+            let column = self.input.tokens.get(at).and_then(|found| self.column_of(at, found.span));
+            self.line = (at, column.unwrap_or(self.line.1));
         }
+        self.line.1
+    }
+
+    /// Whether an item starts here that cannot stand in these braces. In blocks and in the braces of a `struct` or an
+    /// `enum`, that is every item.
+    fn is_item(&self, level: Level) -> bool {
+        use TokenKind::{
+            At, Const, Copy, Enum, Extern, Fn, Impl, LeftParen, Pub, RightParen, Semicolon, Static,
+            Struct, Test, Trait, Type, Unsafe, Use,
+        };
+        // Enough for attributes that people write. Without a limit, many bad ones would take long.
+        const MOST_TOKENS: usize = 200;
+        let mut word = 0;
+        while word < MOST_TOKENS && self.kind_after(word) == Some(At) {
+            word += 2;
+            if self.kind_after(word) == Some(LeftParen) {
+                let close = (word..MOST_TOKENS).find(|&at| self.kind_after(at) == Some(RightParen));
+                word = close.map_or(MOST_TOKENS, |close| close + 1);
+            }
+            word += usize::from(self.kind_after(word) == Some(Semicolon));
+        }
+        word += usize::from(self.kind_after(word) == Some(Pub));
+        let is_function = matches!(self.kind_after(word + 1), Some(Fn | Unsafe));
+        let is_member = level == Level::Members;
+        match self.kind_after(word) {
+            Some(Fn | Type) => !is_member,
+            Some(Unsafe) => !is_member && is_function,
+            Some(Const) => !is_member || !is_function,
+            Some(kind) => {
+                matches!(kind, Copy | Enum | Extern | Impl | Static | Struct | Test | Trait | Use)
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the next token cannot start an entry, such as `=` or `else`. Then it belongs to the line before.
+    fn continues_line(&self) -> bool {
+        use TokenKind::{
+            At, Bar, Else, LeftBracket, LeftParen, Minus, Otherwise, RightBrace, Tilde,
+        };
+        self.kind().is_some_and(|next| {
+            let is_symbol = TokenKind::SYMBOLS.iter().any(|&(symbol, _)| symbol == next);
+            let can_start =
+                matches!(next, At | Bar | LeftBracket | LeftParen | Minus | RightBrace | Tilde);
+            matches!(next, Else | Otherwise) || is_symbol && !can_start
+        })
     }
 
     /// Checks a limit and stores a list.

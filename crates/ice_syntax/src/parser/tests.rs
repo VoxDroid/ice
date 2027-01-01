@@ -298,8 +298,8 @@ fn pattern(text: &str) -> Result<String, String> {
     let mut parser = Parser {
         text,
         input: Input { tokens, at: 0, end, open: vec![], in_text: false },
-        is_brace_missing: false,
-        has_recovered: false,
+        item_column: 0,
+        line: (0, 0),
         depth: 0,
         deepest: 0,
         tree,
@@ -609,7 +609,7 @@ fn a_text_with_quotes_inside_ends_where_it_was_meant_to() {
         "do { a }",
         "|x| { x }",
     ] {
-        let text = format!("g(\"é ${{{inside}}} d\", b c)\n 1 = 2");
+        let text = format!("g(\"é ${{{inside}}} d\", b c)\n1 = 2");
         let (_, errors) = run(&format!("fn f() {{\n{text}\n}}"));
         let codes: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
         assert_eq!(codes, ["E0106", "E0105"], "{text}: {errors:?}");
@@ -652,6 +652,7 @@ fn five_mistakes_give_five_errors() {
         ("x y\nz", vec!["E0101"; 2]),
         ("trait T {\n pub fn a()\n b c\n}", vec!["E0101"; 2]),
         ("fn f() {\n a b { ( }\n c d\n}", vec!["E0101"; 2]),
+        ("use a; type B\n= C", vec!["E0101"]),
     ] {
         let (_, errors) = run(source);
         let found: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
@@ -683,6 +684,73 @@ fn a_missing_brace_does_not_hide_the_next_functions() {
         );
         assert!(tree.contains("(const F G 1)"), "{tree}");
     }
+}
+
+/// Programs as people write them, each line that holds a mistake marked with `//!`. There is one error for each, in that
+/// line or at the start of the next one.
+const MISTAKES: &[&str] = &[
+    "fn main() //!\n    let a = 1\n    let b = 2\n    print(a)\n}\n\nfn b() {\n    let = 1 //!\n}",
+    "fn main() {\n    for x in xs //!\n        print(x)\n    }\n    print(\"after\")\n    let = 2 //!\n}",
+    "impl A {\n    fn a(self) //!\n        let b = 2\n        b\n    }\n\n    fn b(self) {\n        c d //!\n    }\n}",
+    "struct P //!\n    x: Int\n    y: Int\n}\n\nfn b() {\n    let = 1 //!\n}",
+    "fn a() {\n    print(\"x\" //!\n    let = 1 //!\n    let b 2 //!\n    c d //!\n    f(,) //!\n}",
+    "fn a() {\n    let v = [1, 2) //!\n    let = 1 //!\n}\n\nfn b() {\n    x(a] //!\n    let = 1 //!\n}",
+    "fn a() //!\n    x()\n}\n\nfn b() {\n    if y {\n        z()\n} //!\n\nfn c() {\n    let = 1 //!\n}",
+    "fn a() {\n    if x {\n        y() //!\n    else {\n        z()\n    }\n    a b //!\n}\n\nfn b() {\n    let = 1 //!\n}",
+    "fn a() {\n    if x {\n        y()\n    } esle { //!\n        z()\n    }\n    w()\n}",
+    "fn a() {\n    match x {\n        1 => a b, //!\n        _ => c,\n    }\n    d e //!\n}",
+    "fn a() {\n    x()\n    }\n    y() //!\n    z()\n}\n\nfn b() {\n    let = 1 //!\n}",
+    "fn a() {\n    use b.c //!\n    fn d() { //!\n    }\n    const E: F = 1 //!\n    x()\n}\n\nfn b() {\n    let = 1 //!\n}",
+    "fn a() {{ //!\n    b()\n}\n\nfn b() {\n    if c {{ //!\n        d()\n    }\n    e f //!\n}",
+    "fn a() { b c //!\n    d e //!\n}\n\nfn b() { let = (1 //!\n}\n\nfn c() { d e } //!",
+    "funk a() { //!\n    b()\n    c()\n}\n\nfn b() {\n    c d //!\n}",
+    "fn a(b: Int, { //!\n    c()\n}\n\nfn d() {\n    e f //!\n}",
+    "struct A {\n    a: Int\n    b Int //!\n    c: [Int //!\n    d: Int\n}\n\n@x\npub fn b() {\n    c d //!\n}",
+    "struct A {\n    a: Int\n//!\n@x(1)\npub fn b() {\n    c d //!\n}",
+    "trait A {\n    fn a(self)\n    fun b(self) //!\n    type //!\n    fn c(self)\n}\n\nconst A: B = //!\nconst C: D = 1",
+    "fn a() {\n    let b = Point{x: 1} //!\n    let c = f(1,\n        2,\n        3 4) //!\n    let d = b. //!\n}",
+    "impl A {\n    fn b(self) {\n        c()\n//!\n    pub fn d(self) {\n        e f //!\n    }\n}\n\nfn g() {\n    h i //!\n}",
+];
+
+#[test]
+fn each_mistake_gives_one_error() {
+    for source in MISTAKES {
+        let (_, errors) = run(source);
+        let lines: Vec<usize> = errors
+            .iter()
+            .map(|error| {
+                let at = error[6..].split("..").next().and_then(|at| at.parse().ok());
+                source[..at.expect("an error has a place")].matches('\n').count() + 1
+            })
+            .collect();
+        let wanted: Vec<usize> = (1..)
+            .zip(source.lines())
+            .filter(|(_, line)| line.contains("//!"))
+            .map(|(n, _)| n)
+            .collect();
+        let fits = lines.len() == wanted.len()
+            && lines.iter().zip(&wanted).all(|(line, wanted)| (*wanted..wanted + 3).contains(line));
+        assert!(fits, "errors in {lines:?}, wanted {wanted:?}\n{source}\n{errors:#?}");
+    }
+}
+
+#[test]
+fn the_indentation_of_a_good_program_does_not_matter() {
+    good("fn f() {\nunsafe { a }\nlet b = c\n}\n  @a(1)\n  pub fn g() {\n }");
+    good("    impl A {\nfn f() {\nb\n}\n@x\npub unsafe fn g() {}\nconst fn h() {}\ntype I = J\n}");
+    good(
+        "    struct A {\n@a(b, c)\npub x: fn(D)\n}\n  enum B {\nc\n}\ntrait C {\ntype D\nfn e()\n}",
+    );
+}
+
+#[test]
+fn many_bad_attributes_are_fast() {
+    let start = std::time::Instant::now();
+    for line in ["@a\n", "@a(\n", "@a(1)\n"] {
+        let (_, errors) = run(&format!("fn f() {{\n{}", line.repeat(50_000)));
+        assert!(!errors.is_empty());
+    }
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
 }
 
 #[test]

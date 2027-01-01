@@ -90,41 +90,65 @@ fn escape(text: &str) -> Result<(char, usize), usize> {
     }
 }
 
+/// A bracket that is open, and the line breaks directly in it that made no `;`.
+struct Bracket {
+    kind: TokenKind,
+    line_breaks: Vec<(usize, Span)>,
+}
+
 /// Applies the newline rule: a line break ends a statement if no `(` or `[` is open, the last token
-/// can end a statement, and the next one does not continue it.
+/// can end a statement, and the next one does not continue it. A `(` or `[` that is never closed does not count, so
+/// that the mistakes after it can be found.
 fn insert_semicolons(tokens: Vec<Token>, text: &str) -> Vec<Token> {
     use TokenKind::{
         Else, LeftBrace, LeftBracket, LeftParen, Newline, Otherwise, RightBrace, RightBracket,
         RightParen, Semicolon,
     };
-    let mut result: Vec<Token> = Vec::with_capacity(tokens.len());
-    let mut open = Vec::new();
+    let mut open: Vec<Bracket> = Vec::new();
+    // The places for a `;`: before which token, and where in the text.
+    let mut semicolons: Vec<(usize, Span)> = Vec::new();
     let mut can_end = false;
     // Where a `;` belongs if the next token does not continue the statement.
     let mut place: Option<(usize, Span)> = None;
-    for token in tokens {
+    for (index, token) in tokens.iter().enumerate() {
         if token.kind.is_trivia() {
-            if token.kind == Newline
-                && can_end
-                && !matches!(open.last(), Some(LeftParen | LeftBracket))
-            {
-                let empty = Span { end: token.span.start, ..token.span };
-                place.get_or_insert((result.len(), empty));
+            if token.kind == Newline && can_end {
+                place.get_or_insert((index, Span { end: token.span.start, ..token.span }));
             }
-            result.push(token);
             continue;
         }
         let continues = text[token.span.start as usize..].starts_with('.')
             || matches!(token.kind, Else | Otherwise);
-        if let Some((index, span)) = place.take().filter(|_| !continues) {
-            result.insert(index, Token { kind: Semicolon, span });
+        if let Some(place) = place.take().filter(|_| !continues) {
+            match open.last_mut() {
+                Some(bracket) if bracket.kind != LeftBrace => bracket.line_breaks.push(place),
+                _ => semicolons.push(place),
+            }
         }
         match token.kind {
-            LeftParen | LeftBracket | LeftBrace => open.push(token.kind),
-            RightParen | RightBracket | RightBrace => _ = open.pop(),
+            LeftParen | LeftBracket | LeftBrace => {
+                open.push(Bracket { kind: token.kind, line_breaks: Vec::new() });
+            }
+            RightParen | RightBracket => {
+                _ = open.pop_if(|bracket| bracket.kind != LeftBrace);
+            }
+            RightBrace => {
+                while let Some(bracket) = open.pop().filter(|bracket| bracket.kind != LeftBrace) {
+                    semicolons.extend(bracket.line_breaks);
+                }
+            }
             _ => {}
         }
         can_end = token.kind.may_end_statement();
+    }
+    semicolons.extend(open.into_iter().flat_map(|bracket| bracket.line_breaks));
+    semicolons.sort_unstable_by_key(|&(index, _)| index);
+    let mut semicolons = semicolons.into_iter().peekable();
+    let mut result = Vec::with_capacity(tokens.len() + semicolons.len());
+    for (index, token) in tokens.into_iter().enumerate() {
+        if let Some((_, span)) = semicolons.next_if(|&(before, _)| before == index) {
+            result.push(Token { kind: Semicolon, span });
+        }
         result.push(token);
     }
     result
