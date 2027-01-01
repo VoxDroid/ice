@@ -24,17 +24,17 @@ What `ice fmt` produces. There are no settings. If this page does not answer som
 ## Long lists and calls
 
 - What is inside `( )`, `[ ]`, or the braces of a `use` stays on one line if it fits. Otherwise each entry gets its own line, indented one level, with a comma after each entry, and after the last one wherever the grammar allows it. If each entry has its own line, empty lines between entries stay as written, but never more than one. Parentheses around one expression are not a list and are broken only at operators.
-- A closure with braces, or a list, as the last argument stays on the line of the call if everything before its content fits: `run(items, |x| {`. A closure without braces stays there only if all of it fits.
+- A closure with braces, or a list, as the last argument stays on the line of the call if everything before its content fits: `run(items, |x| {`. A closure without braces stays there only if all of it fits. If its body is a `match`, an `if` or another expression with a block, the rule for a closure with braces holds.
 - An expression with operators that does not fit is broken after its operators, the loosest first, and all operators of that level are broken. The next lines are indented one level. Lists and calls inside are broken only if that is not enough. `..`, `..=` and the `|` of patterns count as operators here.
 - Only the width of a line breaks operators, calls and chains. Line breaks in the content of a block or closure do not, if the line up to its `{` fits, and the line that starts with its `}` too: `}).join()`.
 - If nothing else helps, a line is broken after `=`, `+=` and the like, or `=>`, and the next line is indented one level. This is done also if the next line is still too long, as with a long text.
-- If a comment breaks a statement, the rest of the statement is indented one level. A closing bracket that starts a line has the indentation of the line in which it was opened.
+- If a comment breaks a statement, the rest of the statement is indented one level. A closing bracket that starts a line has the indentation of the line in which it was opened. Only if the head of an `if`, `while`, `for` or `match` takes several lines, its `}` stands under the first of them, and the content is indented one level from there.
 - A chain of two or more calls that does not fit is broken before each `.name(`, indented one level.
 - Between `)` and `->`, and between a result type and `!`, there is never a line break.
 
 ## Order and words
 
-- `use` lines that follow each other without an empty line are sorted by bytes, and so are the names in their braces. Braces around one name are removed. A comment on its own line ends such a group of lines. One at the end of a line moves with its line or name. Braces with a comment in them stay.
+- `use` lines that follow each other without an empty line are sorted by bytes, and so are the names in their braces. Braces around one name are removed. A comment on its own line ends such a group of lines. One at the end of a line moves with its line or name. Braces with a comment in them stay. Empty lines between names in braces are removed.
 - Attributes stand on lines of their own before the item or field, in the order written. So a `struct` with an attribute on a field is never on one line.
 - Number and text literals stay as written.
 
