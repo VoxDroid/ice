@@ -1,15 +1,16 @@
 {
  "files": {
-  "tools/check_all.py": "22f93d9ac9abe10998e2bba1de851443e3c067a54562ba97d32df2db9cffd175",
+  "tools/check_all.py": "7f5ec4d6c0b9f07d1cc4429f3c2b4cd06f36232c003e7f37f2bff106eba0e305",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_deps.py": "a149d7219a2fb93c3ef4029bd1260d12712a28cc403e25100d44c9d0515e58c8",
   "tools/check_docs.py": "7dffd90329443603946d131668c3f45223f1b49bbfaa27775fe48ce61ac8e4aa",
   "tools/check_grammar.py": "d65a25992a6edc2e8542933f98325aebf1bc4462fec1c1eeb42b7c3d4fe37201",
-  "tools/check_reviews.py": "19f4a0c153bd6d65a1be040c5f1b4e31474e2b2d86b2035f2a6780963818830e",
+  "tools/check_reviews.py": "5d6f847cff1fb5c18663b09cdf3dbc04274e6747600672ae024c87026ef01a24",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "01b620410c236e92ca71a57ffe1869165c99ee27e1a5fb32cf04ceccfeca1bda",
-  "tools/test_tools.py": "ad34990b96d93b105a566f2d5fa8193fed0e763f39a76d4078f9dc91122812a8",
+  "tools/test_tools.py": "98effa75513d5e72cf4d225cda00d3daf4ce290418eb1f9ca46e271cc32b1051",
   "tools/compare_parsers.py": "c4b838698a98d1fa70ed1df7adf65b4270fd57d00ba2425564179a2380fa977f",
+  "tools/compare_format.py": "34f8a7c243852f56d524cd2dadbfb777a66864af036ce4bc0e9d706ddc8d9b72",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
   "AGENTS.md": "f5d7553e97c11d01976c44a8347f5139f08042e2bceff94009f590a6cb712797",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
@@ -238,6 +239,7 @@
   "1.6: every program aims at one form of the grammar",
   "1.6: damage each token of each form in turn",
   "1.6: compare programs with line breaks too, and test the whole tool",
-  "1.8: compare every program also in lines with random indentation"
+  "1.8: compare every program also in lines with random indentation",
+  "1.9: the formatter is compared on generated programs"
  ]
 }

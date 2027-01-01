@@ -15,6 +15,7 @@ import check_design
 import check_docs
 import check_reviews as reviews
 import check_tasks
+import compare_format
 import compare_parsers
 import next_task
 
@@ -458,6 +459,73 @@ class ComparisonTests(unittest.TestCase):
             return [*right[:-1], [] if right[-1] else ["E0101"]]
         self.assertEqual(compare_parsers.main([], 20, like_the_grammar), 0)
         self.assertEqual(compare_parsers.main([], 20, with_one_mistake), 1)
+
+
+class FormatComparisonTests(unittest.TestCase):
+    TREE = "\n(use a (names c b))\n(use d)\n(fn f {})\n"
+
+    def problem(self, program="fn f() { }", tree=TREE, formatted="ok\nfn f() { }\n", new_tree=None, again=None):
+        return compare_format.problem(program, tree, formatted, new_tree or tree, again or formatted)
+
+    def test_a_good_result_has_no_problem(self):
+        self.assertIsNone(self.problem())
+        self.assertIsNone(self.problem(tree="E0101\n", formatted="error\nwhy"))
+        # The order of neighbouring `use` lines and of names, and braces around one name, may change.
+        self.assertIsNone(self.problem(new_tree="\n(use d)\n(use a (names b c))\n(fn f {})\n"))
+        self.assertEqual(compare_format.normalised("\n(use a (names b))"), ["(use a.b)"])
+
+    def test_every_kind_of_difference_is_found(self):
+        found = [
+            (self.problem(tree="E0101\n"), "with mistakes"),
+            (self.problem(formatted="error\nbug"), "not formatted"),
+            (self.problem(new_tree="\n(use d)\n(fn f {})\n(use a (names b c))\n"), "tree changes"),
+            (self.problem(again="ok\nfn f() {}\n"), "twice"),
+            (self.problem(program="fn f() { } // c"), "comment"),
+            (self.problem(formatted="ok\nfn f() { } \n"), "ends with a space"),
+            (self.problem(formatted="ok\n\tfn f() { }\n"), "tab"),
+            (self.problem(formatted=f"ok\nf({'a' * 100})\n"), "longer"),
+        ]
+        for what, words in found:
+            self.assertIn(words, what)
+
+    def test_only_what_cannot_be_broken_may_be_long(self):
+        name = "a" * 100
+        for line in (name, f'    "{name}",', f"x  // {name}", f"fn {name}() {{ }}", f"    '{name}' => b", f"    a = {name}"):
+            self.assertIsNone(compare_format.bad_line(line), line)
+        for line in (f"{name} + b", f"{name}(b)", f"[{name}]", f"{name}.b().c()", f'f("{name}")', f'"{name}" + b', f'let a = "{name}"', f"value += {name}"):
+            self.assertIsNotNone(compare_format.bad_line(line), line)
+
+    def test_programs_have_comments_and_lines(self):
+        generator = compare_format.Generator(compare_format.new_parser(), 5)
+        programs = compare_format.all_programs(generator, 200)[-200:]
+        self.assertTrue(any("// c0\n" in program for program in programs[::2]))
+        self.assertTrue(all("\n" not in program for program in programs[1::2]))
+
+    def test_the_result_decides_the_exit_code(self):
+        def like_the_compiler(command, programs):
+            if command == "dump-tree":
+                return ["\n"] * len(programs)
+            return [f"ok\n{program}" for program in programs]
+        trees = []
+        def with_a_planted_difference(command, programs):
+            results = like_the_compiler(command, programs)
+            if command == "dump-tree":
+                trees.append(programs)
+                if len(trees) == 2:  # the trees of the formatted programs
+                    results[0] = "\n(fn other)"
+            return results
+        with unittest.mock.patch.object(compare_format, "bad_line", return_value=None):
+            self.assertEqual(compare_format.main([], 20, like_the_compiler), 0)
+            self.assertEqual(compare_format.main([], 20, with_a_planted_difference), 1)
+
+    def test_a_crash_names_the_program(self):
+        def fake_compiler(_command, input, **_):
+            crashed = b"boom" in input
+            return subprocess.CompletedProcess([], int(crashed), b"" if crashed else input, b"why")
+        with unittest.mock.patch.object(compare_format.subprocess, "run", fake_compiler):
+            self.assertEqual(compare_format.run_compiler("dump-tree", ["a", "b", "c"]), ["a", "b", "c"])
+            with self.assertRaisesRegex(SystemExit, "crashed on this program:\nboom c\nwhy"):
+                compare_format.run_compiler("dump-tree", ["a", "b", "boom c", "d", "e"])
 
 
 if __name__ == "__main__":

@@ -1,26 +1,43 @@
 //! Finding the project and its source files.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use ice_base::{Code, Diagnostic, Sink};
 
 use crate::FileSystem;
 
-/// A file to check: the name that messages show, and where it is read from.
-pub(crate) struct Source {
-    pub(crate) name: String,
-    pub(crate) path: PathBuf,
+/// A source file: the name that messages show, and where it is read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Source {
+    /// The path as messages show it, with `/`.
+    pub name: String,
+    /// Where the file is.
+    pub path: PathBuf,
+}
+
+impl Source {
+    /// A path that was named on the command line.
+    #[must_use]
+    pub fn new(path: &Path) -> Self {
+        let name = path.to_string_lossy().replace(MAIN_SEPARATOR, "/");
+        Self { name, path: path.to_path_buf() }
+    }
 }
 
 /// The message for something that cannot be read.
-pub(crate) fn cannot_read(name: &str, error: &io::Error) -> Diagnostic {
+#[must_use]
+pub fn cannot_read(name: &str, error: &io::Error) -> Diagnostic {
     let message = format!("cannot read `{name}`: {error}");
     Diagnostic { place: None, code: Code::E0701, message, labels: Vec::new(), help: None }
 }
 
 /// The folder of the project: the first one, from `start` upward, that has an `ice.toml`.
-fn root<'a>(system: &dyn FileSystem, start: &'a Path) -> Result<&'a Path, Diagnostic> {
+fn root<'a>(
+    system: &dyn FileSystem,
+    start: &'a Path,
+    command: &str,
+) -> Result<&'a Path, Diagnostic> {
     let mut missing = io::Error::from(io::ErrorKind::NotFound);
     for folder in start.ancestors() {
         match system.read(&folder.join("ice.toml")) {
@@ -29,27 +46,51 @@ fn root<'a>(system: &dyn FileSystem, start: &'a Path) -> Result<&'a Path, Diagno
             Err(error) => return Err(cannot_read("ice.toml", &error)),
         }
     }
-    let help = "run it in a folder with an `ice.toml`, or name a file: `ice check FILE.icy`";
-    Err(Diagnostic { help: Some(help.to_string()), ..cannot_read("ice.toml", &missing) })
+    let help =
+        format!("run it in a folder with an `ice.toml`, or name a file: `ice {command} FILE.icy`");
+    Err(Diagnostic { help: Some(help), ..cannot_read("ice.toml", &missing) })
 }
 
-/// All `.icy` files below `src/` of the project, sorted by the bytes of their names.
-pub(crate) fn sources(system: &dyn FileSystem, start: &Path, sink: &mut Sink) -> Vec<Source> {
-    let root = match root(system, start) {
-        Ok(root) => root,
+/// All `.icy` files below `src/` of the project, sorted by the bytes of their names. The project is the one that holds
+/// the folder `start`. `command` is the command of `ice` that the help names if there is no project.
+pub fn project_sources(
+    system: &dyn FileSystem,
+    start: &Path,
+    command: &str,
+    sink: &mut Sink,
+) -> Vec<Source> {
+    match root(system, start, command) {
+        Ok(root) => {
+            let src = Source { name: "src".to_string(), path: root.join("src") };
+            below(system, &src, sink)
+        }
         Err(diagnostic) => {
             sink.push(diagnostic);
-            return Vec::new();
+            Vec::new()
         }
-    };
+    }
+}
+
+/// The files that a named path stands for: if it is a folder, all `.icy` files below it, and otherwise itself.
+pub fn named(system: &dyn FileSystem, path: &Path, sink: &mut Sink) -> Vec<Source> {
+    let source = Source::new(path);
+    // What is no folder is read as a file, and that says what is wrong with it.
+    if system.list(path).is_err() {
+        return vec![source];
+    }
+    let name = source.name.trim_end_matches('/').to_string();
+    below(system, &Source { name, ..source }, sink)
+}
+
+/// All `.icy` files below a folder, sorted by the bytes of their names.
+fn below(system: &dyn FileSystem, folder: &Source, sink: &mut Sink) -> Vec<Source> {
     let mut walk = Walk { system, sink, around: Vec::new(), found: Vec::new() };
-    let src = Source { name: "src".to_string(), path: root.join("src") };
-    match system.real_path(&src.path) {
+    match system.real_path(&folder.path) {
         Ok(real) => {
             walk.around = real.ancestors().map(Path::to_path_buf).collect();
-            walk.folder(&src);
+            walk.folder(folder);
         }
-        Err(error) => walk.sink.push(cannot_read(&src.name, &error)),
+        Err(error) => walk.sink.push(cannot_read(&folder.name, &error)),
     }
     let mut found = walk.found;
     found.sort_by(|a, b| (&a.name, &a.path).cmp(&(&b.name, &b.path)));

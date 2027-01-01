@@ -280,3 +280,28 @@ fn the_disk_is_read() {
     assert!(Disk.real_path(&src.join("no")).is_err());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_named_path_is_a_file_or_the_files_below_a_folder() {
+    let system = project(&[("src/b.icy", GOOD), ("src/a/c.icy", GOOD), ("src/d.txt", GOOD)]);
+    let mut sink = Sink::default();
+    let mut names = |path: &str| {
+        let found = named(&system, Path::new(path), &mut sink);
+        found.into_iter().map(|source| source.name).collect::<Vec<_>>()
+    };
+    for folder in ["/p/src", "/p/src/"] {
+        assert_eq!(names(folder), ["/p/src/a/c.icy", "/p/src/b.icy"]);
+    }
+    // A file is taken whatever its name is, and so is what does not exist.
+    assert_eq!(names("/p/src/d.txt"), ["/p/src/d.txt"]);
+    assert_eq!(names("/p/none"), ["/p/none"]);
+    assert!(sink.finish().is_empty());
+}
+
+#[test]
+fn the_help_names_the_command() {
+    let mut sink = Sink::default();
+    assert!(project_sources(&Memory::default(), Path::new("/p"), "fmt", &mut sink).is_empty());
+    let help = sink.finish().remove(0).help;
+    assert!(help.is_some_and(|help| help.ends_with("`ice fmt FILE.icy`")));
+}

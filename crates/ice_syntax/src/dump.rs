@@ -227,7 +227,13 @@ impl Dumper<'_> {
 
     fn pattern(&self, node: &Pattern, source: &str) -> String {
         match *node {
-            Pattern::Any | Pattern::Literal => source.to_string(),
+            Pattern::Any => source.to_string(),
+            // `- 1` is `-1`.
+            Pattern::Literal if source.starts_with('-') => {
+                let number = source.split_whitespace().last().unwrap_or(source);
+                format!("-{}", number.trim_start_matches('-'))
+            }
+            Pattern::Literal => source.to_string(),
             Pattern::Path { path, arguments: None } => self.path(path),
             Pattern::Path { path, arguments: Some(parts) } => {
                 form(&self.path(path), &[self.list(parts)])

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 ice_base = { path = "../ice_base" }
 ice_driver = { path = "../ice_driver" }
+ice_fmt = { path = "../ice_fmt" }
 ice_syntax = { path = "../ice_syntax" }
 
 [lints]

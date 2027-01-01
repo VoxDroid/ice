@@ -3,14 +3,14 @@
 mod files;
 mod project;
 
-use std::path::{MAIN_SEPARATOR, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use ice_base::{Diagnostic, FileId, FileTable, Sink};
 
 pub use files::{Disk, Entry, FileSystem, Memory};
-use project::{Source, cannot_read, sources};
+pub use project::{Source, cannot_read, named, project_sources};
 
 /// The stack of a thread that parses. See `docs/as-built.md`.
 const STACK: usize = 8 * 1024 * 1024;
@@ -40,10 +40,9 @@ pub fn check(system: &dyn FileSystem, start: &Start, threads: usize) -> Checked 
     let mut files = FileTable::default();
     let mut sink = Sink::default();
     let sources = match start {
-        Start::Folder(folder) => sources(system, folder, &mut sink),
+        Start::Folder(folder) => project_sources(system, folder, "check", &mut sink),
         Start::File(path) => {
-            let name = path.to_string_lossy().replace(MAIN_SEPARATOR, "/");
-            vec![Source { name, path: path.clone() }]
+            vec![Source::new(path)]
         }
     };
     let ids: Vec<FileId> =
