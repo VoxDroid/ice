@@ -32,6 +32,8 @@ pub enum Mode {
 pub enum Node {
     /// A name, such as one part of a path. `self` is one too.
     Name,
+    /// What stands in a text before, between or after `${...}`, as it is written, with its escapes.
+    TextPart,
     /// Something at the top of a file, in a trait or in an `impl`.
     Item { attributes: List, public: bool, item: Item },
     /// `@name(...)`
@@ -127,6 +129,8 @@ pub enum Statement {
 #[expect(missing_docs, reason = "the fields are the parts of the grammar rule with the same name")]
 pub enum Expression {
     Literal,
+    /// `"a ${b} c"`: each part is a [`Node::TextPart`] or an expression.
+    Text(List),
     /// A name or `self`.
     Name,
     /// `(a)`

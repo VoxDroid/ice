@@ -295,10 +295,7 @@ fn pattern(text: &str) -> Result<String, String> {
     let tree = Tree::default();
     let mut parser = Parser {
         text,
-        tokens,
-        at: 0,
-        end,
-        open: vec![],
+        input: Input { tokens, at: 0, end, open: vec![], in_text: false },
         depth: 0,
         deepest: 0,
         tree,
@@ -538,6 +535,86 @@ fn tighter_operators_come_first() {
         for symbol in symbols {
             assert_eq!(code(&format!("a {symbol} b")), format!("({symbol} a b)"));
         }
+    }
+}
+
+#[test]
+fn texts_have_parts() {
+    for (text, tree) in [
+        (r#""${a}${b}""#, r#"(text a b)"#),
+        (r#""a ${x + 1} b""#, r#"(text "a " (+ x 1) " b")"#),
+        (r#""é${ a }ü""#, r#"(text "é" a "ü")"#),
+        (r#""${a.b(c, mut d)[2]?.e}""#, r#"(text (. (? ([] (call (. a b) c (mut d)) 2)) e))"#),
+        (r#""${|x| x}: ${(a, b)}""#, r#"(text (lambda (param x) x) ": " (tuple a b))"#),
+        (r#""\${a}""#, r#""\${a}""#),
+        (r#""\\${a}""#, r#"(text "\\" a)"#),
+        (r#""\u{41}\"$${a}$""#, r#"(text "\u{41}\"$" a "$")"#),
+        (r#""$""#, r#""$""#),
+        (r#""$a {b} $$ }""#, r#""$a {b} $$ }""#),
+        (r#""""#, r#""""#),
+        (r#"f("${a}", "b") + "${c}""#, r#"(+ (call f (text a) "b") (text c))"#),
+    ] {
+        assert_eq!(code(text), tree, "{text}");
+    }
+    assert_eq!(good("@a(\"${b}\") fn f() {}"), "(fn (@ a (text b)) f {})");
+}
+
+#[test]
+fn bad_parts_of_texts_are_explained() {
+    for (text, message) in [
+        (r#""${}""#, "E0106@3 expected an expression, found `}`"),
+        (r#""é${ }""#, "E0106@6 expected an expression, found `}`"),
+        (r#""a${b""#, "E0106@2 `${` is not closed"),
+        (r#""${a}${""#, "E0106@5 `${` is not closed"),
+        (r#""${a[\"b\"]}""#, "E0106@6 `\"` cannot stand inside `${...}`"),
+        (r#""${'b'}""#, "E0106@3 `'` cannot stand inside `${...}`"),
+        (r#""${do { a }}""#, "E0106@6 `{` cannot stand inside `${...}`"),
+        (r#""${a b}""#, "E0106@5 expected `}`, found a name"),
+        (r#""${(a}""#, "E0106@3 `(` is not closed"),
+        (r#""${a +}""#, "E0106@6 expected an expression, found `}`"),
+        (r#""${a < b < c}""#, "E0106@9 comparisons cannot be chained"),
+        (r#""${a.fn}""#, "E0106@5 `fn` is a reserved word"),
+        (r#""${a\n}""#, "E0106@4 unexpected character `\\`"),
+        (r#""${1x}""#, "E0106@4 unknown number ending `x`"),
+        (r#""${a; b}""#, "E0106@4 expected `}`, found `;`"),
+    ] {
+        assert_eq!(code_error(text), message, "{text}");
+    }
+    let brackets =
+        |count: usize| format!("fn f() {{ \"${{{}a{}}}\" }}", "(".repeat(count), ")".repeat(count));
+    good(&brackets(255));
+    assert!(error(&brackets(256)).contains("nesting is deeper than 256"));
+    assert!(error(&brackets(256)).starts_with("E0110"));
+}
+
+#[test]
+fn a_hidden_character_in_a_text_is_reported_once() {
+    let text = "\"${a\u{202E}}\"";
+    assert_eq!(code_error(text), "E0008@4 hidden text-direction character is not allowed");
+}
+
+#[test]
+fn the_help_for_texts_names_quotes_and_braces() {
+    for text in ["${a", "${'", "${{"] {
+        let mut files = FileTable::default();
+        let source = format!("const A: Str = \"{text}\"");
+        let file = files.add("a.icy", source.into_bytes()).expect("a good file");
+        let mut sink = Sink::default();
+        parse(&files, file, &mut sink);
+        let help = sink.finish().remove(0).help.unwrap_or_default();
+        assert!(help.contains("quotes and braces cannot stand inside"), "{help}");
+    }
+}
+
+#[test]
+fn code_after_a_mistake_that_is_clear_is_still_read() {
+    for (text, codes) in [
+        ("\"${}\"; \"${a b}\"; c d", ["E0106", "E0106", "E0101"]),
+        ("1 = a; 2 = b; c d", ["E0105", "E0105", "E0101"]),
+    ] {
+        let (_, errors) = run(&format!("fn f() {{ {text} }}"));
+        let found: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
+        assert_eq!(found, codes);
     }
 }
 
@@ -915,6 +992,21 @@ const PLACES: &[(&str, &[&str])] = &[
             "While while a { defer { b } }",
             "Block { var x: A = 1; while a { defer { b } } }",
             "Item fn f() { var x: A = 1; while a { defer { b } } }",
+        ],
+    ),
+    (
+        "const A: B = \"é${c + 1}d${e}\"",
+        &[
+            "Name B",
+            "Path B",
+            "TextPart é",
+            "Name c",
+            "Literal 1",
+            "Binary c + 1",
+            "TextPart d",
+            "Name e",
+            "Text \"é${c + 1}d${e}\"",
+            "Item const A: B = \"é${c + 1}d${e}\"",
         ],
     ),
 ];

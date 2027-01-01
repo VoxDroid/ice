@@ -13,13 +13,16 @@ pub fn lex(files: &FileTable, file: FileId, sink: &mut Sink) -> Vec<Token> {
         let message = "hidden text-direction character is not allowed".to_string();
         lexer.report(Code::E0008, at, at + char.len_utf8(), message, None);
     }
-    let mut tokens = Vec::new();
-    while lexer.at < text.len() {
-        let start = lexer.at;
-        let kind = lexer.token();
-        tokens.push(Token { kind, span: lexer.span(start, lexer.at) });
-    }
-    insert_semicolons(tokens, text)
+    insert_semicolons(lexer.all_tokens(), text)
+}
+
+/// Splits a part of a file that lies within one line into tokens. Hidden characters in it are not reported, because
+/// [`lex`] has done that for the whole file.
+pub(crate) fn lex_part(text: &str, part: Span, sink: &mut Sink) -> Vec<Token> {
+    let text = &text[..part.end as usize];
+    let at = part.start as usize;
+    let mut lexer = Lexer { file: part.file, text, at, known_line_end: 0, sink };
+    lexer.all_tokens()
 }
 
 /// The value of a [`TokenKind::Text`] or [`TokenKind::Char`] token without `${...}`.
@@ -151,6 +154,16 @@ impl Lexer<'_> {
         let place = Some(Label { span: self.span(start, end), message: String::new() });
         let help = help.map(str::to_string);
         self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help });
+    }
+
+    fn all_tokens(&mut self) -> Vec<Token> {
+        let mut tokens = Vec::new();
+        while self.at < self.text.len() {
+            let start = self.at;
+            let kind = self.token();
+            tokens.push(Token { kind, span: self.span(start, self.at) });
+        }
+        tokens
     }
 
     /// The text that is not read yet.

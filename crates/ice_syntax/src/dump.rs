@@ -65,6 +65,7 @@ impl Dumper<'_> {
         let source = || self.text(self.tree.span(id));
         match *self.tree.node(id) {
             Node::Name => source(),
+            Node::TextPart => format!("\"{}\"", source()),
             Node::Item { attributes, public, ref item } => {
                 let (kind, parts) = self.item(item);
                 let mut all = vec![self.list(attributes), word(public, "pub")];
@@ -271,6 +272,7 @@ impl Dumper<'_> {
     fn expression(&self, node: &Expression, source: &str) -> String {
         match *node {
             Expression::Literal | Expression::Name => source.to_string(),
+            Expression::Text(parts) => form("text", &[self.list(parts)]),
             Expression::Group(inner) => form("group", &[self.node(inner)]),
             Expression::Tuple(parts) => form("tuple", &[self.list(parts)]),
             Expression::List(entries) => form("list", &[self.list(entries)]),

@@ -2,6 +2,7 @@
 
 mod dump;
 mod expressions;
+mod interpolate;
 mod items;
 mod lexer;
 mod parser;

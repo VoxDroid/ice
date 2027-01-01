@@ -239,7 +239,8 @@ impl Parser<'_> {
     fn primary(&mut self) -> Parsed {
         let start = self.here();
         let node = match self.kind() {
-            Some(Int | Float | Text | Char | True | False) => {
+            Some(Text) => self.text_in_code(),
+            Some(Int | Float | Char | True | False) => {
                 self.skip();
                 Expression::Literal
             }

@@ -6,6 +6,7 @@
 
 use ice_base::{Code, Diagnostic, FileId, FileTable, Label, Sink, Span};
 
+use crate::lexer::lex_part;
 use crate::{List, Node, NodeId, Token, TokenKind, Tree, lex};
 
 /// The most parameters, fields or parts of a tuple.
@@ -29,10 +30,7 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
     let end = Span { file, start: end, end };
     let mut parser = Parser {
         text,
-        tokens,
-        at: 0,
-        end,
-        open: Vec::new(),
+        input: Input { tokens, at: 0, end, open: Vec::new(), in_text: false },
         depth: 0,
         deepest: 0,
         tree: Tree::default(),
@@ -42,14 +40,20 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
     parser.tree
 }
 
-pub(crate) struct Parser<'a> {
-    text: &'a str,
+/// What is read: a file, or what stands in a text inside `${...}`.
+struct Input {
     tokens: Vec<Token>,
     at: usize,
-    /// An empty place at the end of the file.
+    /// What comes after the last token: an empty place at the end of the file, or the `}` in a text.
     end: Span,
     /// The brackets that are open here.
     open: Vec<Span>,
+    in_text: bool,
+}
+
+pub(crate) struct Parser<'a> {
+    text: &'a str,
+    input: Input,
     pub(crate) depth: usize,
     /// The depth of the deepest token since the last chain began. See [`Parser::in_chain`].
     pub(crate) deepest: usize,
@@ -77,31 +81,31 @@ impl Parser<'_> {
     }
 
     pub(crate) fn kind_after(&self, count: usize) -> Option<TokenKind> {
-        self.tokens.get(self.at + count).map(|token| token.kind)
+        self.input.tokens.get(self.input.at + count).map(|token| token.kind)
     }
 
     /// The place of the next token.
     pub(crate) fn here(&self) -> Span {
-        self.tokens.get(self.at).map_or(self.end, |token| token.span)
+        self.input.tokens.get(self.input.at).map_or(self.input.end, |token| token.span)
     }
 
     /// The place from an earlier start up to the last token that was read.
     pub(crate) fn since(&self, start: Span) -> Span {
-        let last = self.at.checked_sub(1).map_or(start, |last| self.tokens[last].span);
+        let last = self.input.at.checked_sub(1).map_or(start, |last| self.input.tokens[last].span);
         Span { end: last.end, ..start }
     }
 
     /// Reads the next token, whatever it is.
     pub(crate) fn skip(&mut self) -> Span {
         let span = self.here();
-        self.at += 1;
+        self.input.at += 1;
         span
     }
 
     /// Reads the next token if it has this kind.
     pub(crate) fn eat(&mut self, kind: TokenKind) -> bool {
         let found = self.kind() == Some(kind);
-        self.at += usize::from(found);
+        self.input.at += usize::from(found);
         found
     }
 
@@ -144,7 +148,25 @@ impl Parser<'_> {
         Ok(self.tree.add(Node::Name, name))
     }
 
-    fn source(&self, span: Span) -> &str {
+    /// Reads the expression that stands in a text inside `${...}`. `close` is the place of the `}`.
+    pub(crate) fn expression_in_text(&mut self, start: u32, close: Span) -> Parsed {
+        let mut problems = Sink::default();
+        let inside = Span { start, end: close.start, ..close };
+        let mut tokens = lex_part(self.text, inside, &mut problems);
+        tokens.retain(|token| !token.kind.is_trivia());
+        for problem in problems.finish() {
+            self.sink.push(Diagnostic { code: Code::E0106, ..problem });
+        }
+        let input = Input { tokens, at: 0, end: close, open: Vec::new(), in_text: true };
+        let outside = std::mem::replace(&mut self.input, input);
+        let result = self.expr().and_then(|value| {
+            if self.kind().is_none() { Ok(value) } else { Err(self.fail("`}`")) }
+        });
+        self.input = outside;
+        result
+    }
+
+    pub(crate) fn source(&self, span: Span) -> &str {
         &self.text[span.start as usize..span.end as usize]
     }
 
@@ -155,8 +177,22 @@ impl Parser<'_> {
     }
 
     pub(crate) fn report(&mut self, code: Code, span: Span, message: String) -> Failed {
+        self.report_with_help(code, span, message, None)
+    }
+
+    pub(crate) fn report_with_help(
+        &mut self,
+        code: Code,
+        span: Span,
+        message: String,
+        help: Option<&str>,
+    ) -> Failed {
+        // In a text, a mistake has one code. A limit is no mistake in the text.
+        let is_limit = matches!(code, Code::E0110 | Code::E0111);
+        let code = if self.input.in_text && !is_limit { Code::E0106 } else { code };
         let place = Some(Label { span, message: String::new() });
-        self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help: None });
+        let help = help.map(str::to_string);
+        self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help });
         Failed
     }
 
@@ -171,11 +207,11 @@ impl Parser<'_> {
             }
             Some(kind) => describe(kind),
             None => {
-                if let Some(&bracket) = self.open.last() {
+                if let Some(&bracket) = self.input.open.last() {
                     let message = format!("`{}` is not closed", self.source(bracket));
                     return self.report(Code::E0102, bracket, message);
                 }
-                "the end of the file".to_string()
+                if self.input.in_text { "`}`" } else { "the end of the file" }.to_string()
             }
         };
         self.report(Code::E0101, span, format!("expected {expected}, found {found}"))
@@ -196,8 +232,6 @@ impl Parser<'_> {
         Ok(())
     }
 
-    /// Reports a depth that is over the limit. In a chain such as `a.b.c`, each step counts as a level for
-    /// what stands before it.
     /// Reads a chain, such as `a + b + c` or `a.b.c`, whose steps call [`Parser::step`]. Each step puts everything
     /// that was read since the start of the chain one level deeper.
     pub(crate) fn in_chain<T>(&mut self, chain: impl FnOnce(&mut Self) -> Parsed<T>) -> Parsed<T> {
@@ -214,6 +248,8 @@ impl Parser<'_> {
         Ok(())
     }
 
+    /// Reports a depth that is over the limit. In a chain such as `a.b.c`, each step counts as a level for
+    /// what stands before it.
     fn check_depth(&mut self, depth: usize) -> Parsed<()> {
         if depth <= MAX_DEPTH {
             return Ok(());
@@ -247,10 +283,10 @@ impl Parser<'_> {
     ) -> Parsed<T> {
         let bracket = self.expect(left)?;
         self.deeper(|parser| {
-            parser.open.push(bracket);
+            parser.input.open.push(bracket);
             let result = inside(parser)?;
             parser.expect(right)?;
-            parser.open.pop();
+            parser.input.open.pop();
             Ok(result)
         })
     }
