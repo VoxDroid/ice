@@ -16,6 +16,7 @@ GATES = [
     ("formatting", ["cargo", "fmt", "--all", "--check"]),
     ("lints", ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]),
     ("tests", ["cargo", "test", "--workspace", "--locked", "--quiet"]),
+    ("parser and grammar", [sys.executable, "tools/compare_parsers.py"]),
     ("coverage", [sys.executable, "tools/check_coverage.py"]),
 ]
 

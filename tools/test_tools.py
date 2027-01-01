@@ -15,6 +15,7 @@ import check_design
 import check_docs
 import check_reviews as reviews
 import check_tasks
+import compare_parsers
 import next_task
 
 GOOD = {
@@ -394,6 +395,23 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(self.problems("E0001 E0002", name), [f"{name}:1: E0002 is not a documented code"])
         for name in ("tools/a.py", "docs/reviews/1.1.toml"):
             self.assertEqual(self.problems("E0002", name), [])
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_made_programs_are_good_and_repeatable(self):
+        made = [compare_parsers.Generator(compare_parsers.new_parser(), 5) for _ in range(2)]
+        first, second = ([generator.program() for _ in range(200)] for generator in made)
+        self.assertEqual(first, second)
+        self.assertGreater(len(set(first)), 100)
+        self.assertGreater(sum(compare_parsers.grammar_accepts(first)), 190)
+        damaged = [made[0].damaged(program) for program in first]
+        self.assertLess(sum(compare_parsers.grammar_accepts(damaged)), 190)
+
+    def test_a_planted_difference_is_found(self):
+        programs = ["use a", "use", "a longer one", "1 = 2", "b"]
+        accepted = [True, False, True, True, False]
+        errors = [[], ["E0101"], ["E0101"], ["E0105"], []]
+        self.assertEqual(compare_parsers.find_differences(programs, accepted, errors), ["b", "a longer one"])
 
 
 if __name__ == "__main__":

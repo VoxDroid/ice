@@ -1,14 +1,15 @@
 {
  "files": {
-  "tools/check_all.py": "ac6cbd903f65829d6a4f1d54f75bc39bf0f530332af131aa2f84667745b87998",
+  "tools/check_all.py": "22f93d9ac9abe10998e2bba1de851443e3c067a54562ba97d32df2db9cffd175",
   "tools/check_coverage.py": "fe49ab5c746071a9a0225d72ab76997dce09d19f60ab9c4d33243f629ab9e959",
   "tools/check_deps.py": "a149d7219a2fb93c3ef4029bd1260d12712a28cc403e25100d44c9d0515e58c8",
   "tools/check_docs.py": "7dffd90329443603946d131668c3f45223f1b49bbfaa27775fe48ce61ac8e4aa",
   "tools/check_grammar.py": "d65a25992a6edc2e8542933f98325aebf1bc4462fec1c1eeb42b7c3d4fe37201",
-  "tools/check_reviews.py": "988d58a0565486b4acec1b10cf008fdf31be85715d7e7838c6d2ce52496e7920",
+  "tools/check_reviews.py": "19f4a0c153bd6d65a1be040c5f1b4e31474e2b2d86b2035f2a6780963818830e",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "01b620410c236e92ca71a57ffe1869165c99ee27e1a5fb32cf04ceccfeca1bda",
-  "tools/test_tools.py": "fa1a46a2fcbaf17764712d81050339cd5e56aff0586f53bb168fa47cd74e5739",
+  "tools/test_tools.py": "f3f77269624324494ee5140f07f50dcb70273a3a17038688b4ea6cf80504290d",
+  "tools/compare_parsers.py": "7782295bac8dd4749dc1637e8bc5293e6b4bec826758d9ffdb37faf64e4ef326",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
   "AGENTS.md": "f5d7553e97c11d01976c44a8347f5139f08042e2bceff94009f590a6cb712797",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
@@ -232,6 +233,7 @@
   "0.8: a reopened item keeps its gate open and needs a new verdict",
   "0.8: test the file list, read merged histories, five rechecked items for a gate",
   "minor findings of 0.8: faster history, rechecked items are checked, the script tests are locked",
-  "AGENTS.md: the five notes of the phase 0 auditor"
+  "AGENTS.md: the five notes of the phase 0 auditor",
+  "1.6: the comparison of parser and grammar is a gate"
  ]
 }

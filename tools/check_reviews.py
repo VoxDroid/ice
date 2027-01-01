@@ -15,7 +15,7 @@ import tomllib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOCKED = ["tools/check_all.py", "tools/check_coverage.py", "tools/check_deps.py", "tools/check_docs.py",
           "tools/check_grammar.py", "tools/check_reviews.py", "tools/check_tasks.py", "tools/next_task.py",
-          "tools/test_tools.py",
+          "tools/test_tools.py", "tools/compare_parsers.py",
           ".github/workflows/ci.yml", "AGENTS.md", "docs/implementation/acceptance.md",
           "docs/implementation/no-guessing.md", "docs/reviews/TEMPLATE.toml"]
 CRITERIA = ["complete", "spec", "wall", "grounded", "tests", "safety", "errors", "simple", "speed", "docs", "honest"]
