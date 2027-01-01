@@ -41,7 +41,7 @@ impl Parser<'_> {
         let inside = self.source(Span { start, ..rest });
         let Some(length) = inside.find(['}', '{', '"', '\'']) else {
             let place = Span { end: start, ..rest };
-            let message = "`${` is not closed".to_string();
+            let message = "`${` is not closed before the text ends".to_string();
             return Err(self.report_in_text(place, message, Some(NO_QUOTES)));
         };
         let start_of_end = start + small(length);

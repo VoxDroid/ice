@@ -567,8 +567,8 @@ fn bad_parts_of_texts_are_explained() {
     for (text, message) in [
         (r#""${}""#, "E0106@3 bad `${}` in text | expected an expression, found `}`"),
         (r#""é${ }""#, "E0106@6 bad `${}` in text | expected an expression, found `}`"),
-        (r#""a${b""#, "E0106@2 bad `${}` in text | `${` is not closed"),
-        (r#""${a}${""#, "E0106@5 bad `${}` in text | `${` is not closed"),
+        (r#""a${b""#, "E0106@2 bad `${}` in text | `${` is not closed before the text ends"),
+        (r#""${a}${""#, "E0106@5 bad `${}` in text | `${` is not closed before the text ends"),
         (r#""${a[\"b\"]}""#, "E0106@6 bad `${}` in text | `\"` cannot stand inside `${...}`"),
         (r#""${'b'}""#, "E0106@3 bad `${}` in text | `'` cannot stand inside `${...}`"),
         (r#""${do { a }}""#, "E0106@6 bad `${}` in text | `{` cannot stand inside `${...}`"),
@@ -581,8 +581,11 @@ fn bad_parts_of_texts_are_explained() {
         (r#""${1x}""#, "E0106@4 bad `${}` in text | unknown number ending `x`"),
         (r#""${a\n\n}""#, "E0106@4 bad `${}` in text | unexpected character `\\`"),
         (r#""${a; b}""#, "E0106@4 bad `${}` in text | expected `}`, found `;`"),
-        (r#""${a["b"]}""#, "E0106@1 bad `${}` in text | `${` is not closed"),
-        (r#"f("${m["k"]} ${n["l"]}"); 1 = 2"#, "E0106@3 bad `${}` in text | `${` is not closed"),
+        (r#""${a["b"]}""#, "E0106@1 bad `${}` in text | `${` is not closed before the text ends"),
+        (
+            r#"f("${m["k"]} ${n["l"]}"); 1 = 2"#,
+            "E0106@3 bad `${}` in text | `${` is not closed before the text ends",
+        ),
         (r#""${a // b}""#, "E0106@5 bad `${}` in text | a comment cannot stand inside `${...}`"),
         (r#""${/// a}""#, "E0106@3 bad `${}` in text | a comment cannot stand inside `${...}`"),
     ] {
@@ -606,7 +609,7 @@ fn quotes_in_a_part_of_a_text_give_one_error() {
     ];
     for quoted in inside {
         let text = format!("a(\"é ${{c.join(\"{quoted}\")}} d\")");
-        let message = "E0106@6 bad `${}` in text | `${` is not closed";
+        let message = "E0106@6 bad `${}` in text | `${` is not closed before the text ends";
         assert_eq!(code_error(&text), message, "{text}");
         assert_eq!(code_error(&format!("{text}\n")), message, "{text}");
     }

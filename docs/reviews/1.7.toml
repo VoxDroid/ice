@@ -39,4 +39,4 @@ open = true
 [[findings]]
 level = "minor"
 text = '''For "${m["k"]}" the label says "`${` is not closed", although the user wrote the `}`. The help explains that quotes cannot stand there, but the label could name the quote.'''
-open = true
+open = false  # the label now says: not closed before the text ends
