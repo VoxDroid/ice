@@ -783,25 +783,6 @@ fn an_error_node_stands_for_what_is_bad() {
     assert_eq!(tree, "(fn f {a (error) d})\n(error)\n(fn g {(error);})\n");
 }
 
-/// What a user sees. Item 1.10 moves the files to `tests/ui/recovery`.
-#[test]
-fn recovery_snapshots() {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/parser/recovery");
-    for name in ["five-mistakes", "missing-brace"] {
-        let source = std::fs::read(format!("{folder}/{name}.icy")).expect("the program is there");
-        let mut files = FileTable::default();
-        let file = files.add(&format!("{name}.icy"), source).expect("a good file");
-        let mut sink = Sink::default();
-        parse(&files, file, &mut sink);
-        let mut shown = Vec::new();
-        ice_base::render(&sink.finish(), &files, ice_base::Format::Plain, &mut shown)
-            .expect("memory can be written");
-        let wanted = std::fs::read_to_string(format!("{folder}/{name}.stderr"));
-        let wanted = wanted.expect("the snapshot is there").replace("\r\n", "\n");
-        assert_eq!(String::from_utf8_lossy(&shown), wanted, "{name}");
-    }
-}
-
 #[test]
 fn a_hidden_character_in_a_text_is_reported_once() {
     let text = "\"${a\u{202E}}\"";

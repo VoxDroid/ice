@@ -1,0 +1,13 @@
+error[E0001]: unexpected character `é`
+  --> wrong.icy:2:9
+   |
+ 2 |     let é = (1 + 2
+   |         ^
+   |
+
+error[E0101]: expected `}`, found a name
+  --> wrong.icy:6:4
+   |
+ 6 |     a b
+   |       ^
+   |
