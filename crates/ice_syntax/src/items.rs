@@ -2,7 +2,7 @@
 
 use ice_base::Span;
 
-use crate::parser::{MAX_CASES, MAX_PARTS, Parsed, Parser};
+use crate::parser::{Level, MAX_CASES, MAX_PARTS, Parsed, Parser};
 use crate::{Item, List, Node, NodeId, TokenKind};
 
 use TokenKind::{
@@ -131,7 +131,7 @@ impl Parser<'_> {
         self.skip();
         let abi = self.expect(Text)?;
         let functions = self.within(BRACES, |parser| {
-            parser.entries(RightBrace, &[Semicolon], true, &|parser| {
+            parser.recovering_entries(Level::Members, &[Semicolon], &|parser| {
                 let start = parser.here();
                 let item = parser.fn_sig()?;
                 let attributes = List::default();
@@ -267,7 +267,7 @@ impl Parser<'_> {
         }
         let (name, generics) = self.head()?;
         let fields = self.within(BRACES, |parser| {
-            parser.entries(RightBrace, &[Comma, Semicolon], true, &Self::field)
+            parser.recovering_entries(Level::Parts, &[Comma, Semicolon], &Self::field)
         })?;
         let fields = self.limited(&fields, MAX_PARTS, "fields")?;
         Ok(Item::Struct { copy, name, generics, fields })
@@ -287,17 +287,10 @@ impl Parser<'_> {
         let copy = self.eat(Copy);
         let (name, generics) = self.head()?;
         let cases = self.within(BRACES, |parser| {
-            let mut cases = vec![parser.variant()?];
-            if matches!(parser.kind(), Some(Comma | Semicolon)) {
-                parser.skip();
-                cases.extend(parser.entries(
-                    RightBrace,
-                    &[Comma, Semicolon],
-                    true,
-                    &Self::variant,
-                )?);
+            if parser.kind() == Some(RightBrace) {
+                return Err(parser.fail("a name"));
             }
-            Ok(cases)
+            parser.recovering_entries(Level::Parts, &[Comma, Semicolon], &Self::variant)
         })?;
         let cases = self.limited(&cases, MAX_CASES, "cases")?;
         Ok(Item::Enum { copy, name, generics, cases })
@@ -330,7 +323,7 @@ impl Parser<'_> {
         let (name, generics) = self.head()?;
         let bounds = if self.eat(Colon) { self.bound()? } else { List::default() };
         let items = self.within(BRACES, |parser| {
-            parser.entries(RightBrace, &[Semicolon], true, &Self::trait_item)
+            parser.recovering_entries(Level::Members, &[Semicolon], &Self::trait_item)
         })?;
         Ok(Item::Trait { name, generics, bounds, items: self.tree.add_list(&items) })
     }
@@ -356,7 +349,7 @@ impl Parser<'_> {
         let first = self.path_type()?;
         let target = if self.eat(For) { Some(self.r#type()?) } else { None };
         let items = self.within(BRACES, |parser| {
-            parser.entries(RightBrace, &[Semicolon], true, &Self::impl_item)
+            parser.recovering_entries(Level::Members, &[Semicolon], &Self::impl_item)
         })?;
         Ok(Item::Impl { generics, first, target, items: self.tree.add_list(&items) })
     }

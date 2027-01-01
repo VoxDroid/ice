@@ -2,7 +2,7 @@
 
 use ice_base::Code;
 
-use crate::parser::{Parsed, Parser};
+use crate::parser::{Level, Parsed, Parser};
 use crate::{LetValue, Mode, Node, NodeId, Statement, TokenKind};
 
 use TokenKind::{
@@ -30,17 +30,9 @@ impl Parser<'_> {
         let start = self.here();
         let mut is_closed = false;
         let statements = self.within([LeftBrace, RightBrace], |parser| {
-            let mut statements = Vec::new();
-            while parser.kind() != Some(RightBrace) {
-                statements.push(parser.stmt()?);
-                is_closed = false;
-                if parser.kind() != Some(Semicolon) {
-                    break;
-                }
-                let semicolon = parser.skip();
-                // One that a line break made does not change the value of the block.
-                is_closed = semicolon.start < semicolon.end;
-            }
+            let statements = parser.recovering_entries(Level::Parts, &[Semicolon], &Self::stmt)?;
+            // A `;` that a line break made does not change the value of the block.
+            is_closed = !statements.is_empty() && parser.is_after_written_semicolon();
             Ok(statements)
         })?;
         let statements = self.tree.add_list(&statements);

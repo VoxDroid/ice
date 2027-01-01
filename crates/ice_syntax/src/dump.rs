@@ -64,6 +64,7 @@ impl Dumper<'_> {
     fn node(&self, id: NodeId) -> String {
         let source = || self.text(self.tree.span(id));
         match *self.tree.node(id) {
+            Node::Error => "(error)".to_string(),
             Node::Name => source(),
             Node::TextPart => format!("\"{}\"", source()),
             Node::Item { attributes, public, ref item } => {

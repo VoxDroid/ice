@@ -6,7 +6,7 @@
 
 use ice_base::{Code, Diagnostic, FileId, FileTable, Label, Sink, Span};
 
-use crate::lexer::lex_part;
+use crate::lexer::{BAD_PART, lex_part};
 use crate::{List, Node, NodeId, Token, TokenKind, Tree, lex};
 
 /// The most parameters, fields or parts of a tuple.
@@ -19,14 +19,25 @@ const MAX_DEPTH: usize = 256;
 #[derive(Debug)]
 pub(crate) struct Failed;
 
+/// Where entries stand that are read one by one, also after a mistake.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Level {
+    File,
+    /// In the braces of a `trait`, an `impl` or an `extern`.
+    Members,
+    /// In the braces of a block, a `struct` or an `enum`.
+    Parts,
+}
+
 pub(crate) type Parsed<T = NodeId> = Result<T, Failed>;
 
 /// Parses a file. What is wrong is reported, and the tree holds what came before it.
 pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
-    let mut problems = Sink::default();
-    let mut tokens = lex(files, file, &mut problems);
+    let mut tokens = lex(files, file, sink);
     tokens.retain(|token| !token.kind.is_trivia());
     let text = files.get(file).text();
+    let count = |kind| tokens.iter().filter(|token| token.kind == kind).count();
+    let is_brace_missing = count(TokenKind::LeftBrace) > count(TokenKind::RightBrace);
     let end = small(text.len());
     let end = Span { file, start: end, end };
     let mut parser = Parser {
@@ -35,17 +46,12 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
         depth: 0,
         deepest: 0,
         tree: Tree::default(),
-        broken: Vec::new(),
+        is_brace_missing,
+        has_recovered: false,
         sink,
     };
     parser.start();
-    let Parser { tree, broken, .. } = parser;
-    for problem in problems.finish() {
-        if !is_result_of(&broken, &problem) {
-            sink.push(problem);
-        }
-    }
-    tree
+    parser.tree
 }
 
 /// What is read: a file, or what stands in a text inside `${...}`.
@@ -66,24 +72,17 @@ pub(crate) struct Parser<'a> {
     /// The depth of the deepest token since the last chain began. See [`Parser::in_chain`].
     pub(crate) deepest: usize,
     pub(crate) tree: Tree,
-    /// Parts of lines that the lexer took for code, although they belong to a text with quotes inside `${...}`.
-    /// The text has been reported. In order.
-    broken: Vec<Span>,
+    /// Whether the file has more `{` than `}`. Then an item inside of a block shows where a `}` is missing.
+    is_brace_missing: bool,
+    /// Whether tokens have been skipped after a mistake.
+    has_recovered: bool,
     sink: &'a mut Sink,
 }
 
 impl Parser<'_> {
     fn start(&mut self) {
-        let mut items = Vec::new();
-        while self.kind().is_some() {
-            let item = self.item();
-            let Ok(item) = item else { break };
-            items.push(item);
-            if self.kind().is_some() && self.expect(TokenKind::Semicolon).is_err() {
-                break;
-            }
-        }
-        self.tree.items = self.tree.add_list(&items);
+        let items = self.recovering_entries(Level::File, &[TokenKind::Semicolon], &Self::item);
+        self.tree.items = self.tree.add_list(&items.unwrap_or_default());
     }
 
     /// The kind of the next token, or nothing at the end of the file.
@@ -104,6 +103,14 @@ impl Parser<'_> {
     pub(crate) fn since(&self, start: Span) -> Span {
         let last = self.input.at.checked_sub(1).map_or(start, |last| self.input.tokens[last].span);
         Span { end: last.end, ..start }
+    }
+
+    /// Whether the last token is a `;` that stands in the source.
+    pub(crate) fn is_after_written_semicolon(&self) -> bool {
+        let last = self.input.at.checked_sub(1).map(|last| self.input.tokens[last]);
+        last.is_some_and(|Token { kind, span }| {
+            kind == TokenKind::Semicolon && span.start < span.end
+        })
     }
 
     /// Reads the next token, whatever it is.
@@ -159,14 +166,6 @@ impl Parser<'_> {
         Ok(self.tree.add(Node::Name, name))
     }
 
-    /// Notes that the rest of the line after this text belongs to the text, which is broken.
-    pub(crate) fn line_is_broken(&mut self, text: Span) -> Failed {
-        let rest = Span { start: text.end, ..self.input.end };
-        let length = self.source(rest).find('\n').map_or(rest.end - rest.start, small);
-        self.broken.push(Span { end: rest.start + length, ..rest });
-        Failed
-    }
-
     /// Reads the expression that stands in a text inside `${...}`. `close` is the place of the `}`.
     pub(crate) fn expression_in_text(&mut self, start: u32, close: Span) -> Parsed {
         let mut problems = Sink::default();
@@ -174,13 +173,13 @@ impl Parser<'_> {
         let mut tokens = lex_part(self.text, inside, &mut problems);
         if let Some(problem) = problems.finish().into_iter().next() {
             let span = problem.place.map_or(inside, |place| place.span);
-            return Err(self.report_in_text(span, problem.message, None));
+            return Err(self.report_in_text(span, problem.message));
         }
         // Dropped without a word, `${price // tax}` would be only the price.
         let is_comment = |kind| matches!(kind, TokenKind::Comment | TokenKind::DocComment);
         if let Some(comment) = tokens.iter().find(|token| is_comment(token.kind)) {
             let detail = "a comment cannot stand inside `${...}`".to_string();
-            return Err(self.report_in_text(comment.span, detail, None));
+            return Err(self.report_in_text(comment.span, detail));
         }
         tokens.retain(|token| !token.kind.is_trivia());
         let input = Input { tokens, at: 0, end: close, open: Vec::new(), in_text: true };
@@ -205,7 +204,7 @@ impl Parser<'_> {
     pub(crate) fn report(&mut self, code: Code, span: Span, message: String) -> Failed {
         // A limit is no mistake in the text.
         if self.input.in_text && !matches!(code, Code::E0110 | Code::E0111) {
-            return self.report_in_text(span, message, None);
+            return self.report_in_text(span, message);
         }
         let place = Some(Label { span, message: String::new() });
         self.sink.push(Diagnostic { place, code, message, labels: Vec::new(), help: None });
@@ -213,18 +212,13 @@ impl Parser<'_> {
     }
 
     /// Reports a mistake inside `${...}`. They all have one code and message, so what is wrong stands at the place.
-    pub(crate) fn report_in_text(
-        &mut self,
-        span: Span,
-        detail: String,
-        help: Option<&str>,
-    ) -> Failed {
+    pub(crate) fn report_in_text(&mut self, span: Span, detail: String) -> Failed {
         self.sink.push(Diagnostic {
             place: Some(Label { span, message: detail }),
             code: Code::E0106,
-            message: "bad `${}` in text".to_string(),
+            message: BAD_PART.to_string(),
             labels: Vec::new(),
-            help: help.map(str::to_string),
+            help: None,
         });
         Failed
     }
@@ -349,6 +343,155 @@ impl Parser<'_> {
         }
     }
 
+    /// Reads entries up to the closing brace, which is not read, or up to the end of the file. After a mistake in an
+    /// entry, an error node stands for it. Fails if only an outer level can go on.
+    pub(crate) fn recovering_entries(
+        &mut self,
+        level: Level,
+        separators: &[TokenKind],
+        entry: &dyn Fn(&mut Self) -> Parsed,
+    ) -> Parsed<Vec<NodeId>> {
+        let close = if level == Level::File { None } else { Some(TokenKind::RightBrace) };
+        let mut entries = Vec::new();
+        while self.kind() != close {
+            let (start, first, open) = (self.here(), self.input.at, self.input.open.len());
+            let is_outside = level == Level::Parts || level == Level::Members && !self.is_member();
+            if is_outside && self.is_brace_missing && self.is_item_start(false) {
+                return Err(self.fail("`}`"));
+            }
+            let result = entry(self).and_then(|node| {
+                let is_separated = self.kind().is_some_and(|kind| separators.contains(&kind));
+                self.input.at += usize::from(is_separated);
+                // After an unclosed `(`, line breaks make no `;` any more.
+                let is_next =
+                    self.has_recovered && level != Level::Parts && self.is_item_start(true);
+                if is_separated || is_next || self.kind() == close {
+                    return Ok(node);
+                }
+                Err(self.fail(if level == Level::File { "`;`" } else { "`}`" }))
+            });
+            entries.push(match result {
+                Ok(node) => node,
+                Err(Failed) => {
+                    self.recover(level, first, open)?;
+                    self.add(Node::Error, start)
+                }
+            });
+        }
+        Ok(entries)
+    }
+
+    /// Skips the rest of a bad entry: up to its `;`, the `}` around it, or the next item. The entry began at the token
+    /// `first`, when `open` brackets were open. Fails if only an outer level can go on.
+    fn recover(&mut self, level: Level, first: usize, open: usize) -> Parsed<()> {
+        use TokenKind::{
+            LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket, RightParen, Semicolon,
+        };
+        self.has_recovered = true;
+        let unclosed = self.input.open.split_off(open);
+        let kind_of = |bracket: &Span| match self.source(*bracket) {
+            "{" => LeftBrace,
+            "[" => LeftBracket,
+            _ => LeftParen,
+        };
+        let mut unclosed: Vec<TokenKind> = unclosed.iter().map(kind_of).collect();
+        let mut braces = unclosed.iter().filter(|&&kind| kind == LeftBrace).count();
+        while let Some(kind) = self.kind() {
+            let is_level = braces == 0 && level != Level::Parts;
+            if (braces == 0 || self.is_brace_missing) && self.is_item_start(is_level) {
+                let can_start = level == Level::File || level == Level::Members && self.is_member();
+                if can_start && self.input.at > first {
+                    return Ok(());
+                }
+                if self.is_brace_missing {
+                    return Err(Failed);
+                }
+            }
+            match kind {
+                LeftBrace | LeftParen | LeftBracket => {
+                    braces += usize::from(kind == LeftBrace);
+                    unclosed.push(kind);
+                }
+                RightParen if unclosed.last() == Some(&LeftParen) => _ = unclosed.pop(),
+                RightBracket if unclosed.last() == Some(&LeftBracket) => _ = unclosed.pop(),
+                RightBrace if braces > 0 => {
+                    braces -= 1;
+                    while unclosed.pop() != Some(LeftBrace) {}
+                }
+                RightBrace if level != Level::File => return Ok(()),
+                Semicolon if unclosed.is_empty() => {
+                    self.skip();
+                    if !self.continues_line() {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            self.skip();
+        }
+        if level == Level::File { Ok(()) } else { Err(Failed) }
+    }
+
+    /// Whether the next token is the first of an item: its word stands first in a line, or after `;`, `{` or
+    /// `}`. Its attributes count only if asked for, because fields have them too.
+    fn is_item_start(&self, or_attribute: bool) -> bool {
+        use TokenKind::{
+            At, Const, Copy, Enum, Extern, Fn, Impl, LeftBrace, LeftParen, Pub, RightBrace,
+            Semicolon, Static, Struct, Test, Trait, Type, Unsafe, Use,
+        };
+        let is_first = self.input.at.checked_sub(1).is_none_or(|before| {
+            let Token { kind, span } = self.input.tokens[before];
+            matches!(kind, Semicolon | LeftBrace | RightBrace)
+                || self
+                    .source(Span { start: span.end, end: self.here().start, ..span })
+                    .contains('\n')
+        });
+        let word = usize::from(self.kind() == Some(Pub));
+        let after = self.kind_after(word + 1);
+        is_first
+            && match self.kind_after(word) {
+                // Without a name it is a type.
+                Some(Fn) => after != Some(LeftParen),
+                Some(Unsafe) => after == Some(Fn),
+                Some(At) => or_attribute,
+                Some(kind) => matches!(
+                    kind,
+                    Const
+                        | Copy
+                        | Enum
+                        | Extern
+                        | Impl
+                        | Static
+                        | Struct
+                        | Test
+                        | Trait
+                        | Type
+                        | Use
+                ),
+                None => false,
+            }
+    }
+
+    /// Whether the next token is a symbol that no entry starts with, such as `=`. Then it belongs to the line before.
+    fn continues_line(&self) -> bool {
+        use TokenKind::{At, Bar, LeftBracket, LeftParen, Minus, RightBrace, Tilde};
+        self.kind().is_some_and(|next| {
+            TokenKind::SYMBOLS.iter().any(|&(symbol, _)| symbol == next)
+                && !matches!(next, At | Bar | LeftBracket | LeftParen | Minus | RightBrace | Tilde)
+        })
+    }
+
+    /// Whether an item that starts here can stand in a `trait` or an `impl`.
+    fn is_member(&self) -> bool {
+        use TokenKind::{At, Const, Fn, Pub, Type, Unsafe};
+        let word = usize::from(self.kind() == Some(Pub));
+        match self.kind_after(word) {
+            Some(Const) => matches!(self.kind_after(word + 1), Some(Fn | Unsafe)),
+            kind => matches!(kind, Some(At | Fn | Type | Unsafe)),
+        }
+    }
+
     /// Checks a limit and stores a list.
     pub(crate) fn limited(&mut self, entries: &[NodeId], most: usize, what: &str) -> Parsed<List> {
         if let Some(&first_too_many) = entries.get(most) {
@@ -357,14 +500,6 @@ impl Parser<'_> {
         }
         Ok(self.tree.add_list(entries))
     }
-}
-
-/// Whether the lexer found this only because a broken text made it read text as code. Hidden characters are always
-/// reported.
-fn is_result_of(broken: &[Span], problem: &Diagnostic) -> bool {
-    let at = problem.place.as_ref().map(|place| place.span.start);
-    let next = broken.partition_point(|part| Some(part.end) <= at);
-    problem.code != Code::E0008 && broken.get(next).is_some_and(|part| Some(part.start) <= at)
 }
 
 pub(crate) fn small(length: usize) -> u32 {

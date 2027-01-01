@@ -32,6 +32,8 @@ pub enum Mode {
 pub enum Node {
     /// A name, such as one part of a path. `self` is one too.
     Name,
+    /// Something that could not be read. The reason has been reported, so later stages say nothing about it.
+    Error,
     /// What stands in a text before, between or after `${...}`, as it is written, with its escapes.
     TextPart,
     /// Something at the top of a file, in a trait or in an `impl`.

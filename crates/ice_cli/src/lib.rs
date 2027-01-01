@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(run(&args, &mut input, &mut out, &mut Closed), ExitCode::SUCCESS);
         assert_eq!(
             String::from_utf8(out).expect("output is UTF-8"),
-            "\n(use a)\n\0E0101\n\0E0007\n\0\n"
+            "\n(use a)\n\0E0101\n(error)\n\0E0007\n\0\n"
         );
         assert_eq!(
             run(&args, &mut &b""[..], &mut Closed, &mut Closed),

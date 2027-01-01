@@ -2,13 +2,16 @@
 
 use ice_base::{Code, Diagnostic, FileId, FileTable, Label, Sink, Span};
 
+use crate::interpolate::find_dollar_brace;
 use crate::{Token, TokenKind};
+
+const NO_QUOTES: &str = "quotes and braces cannot stand inside `${...}`: give the value a name with `let`, and use the name here";
 
 /// Splits a file into tokens. Together they are the whole text. Never fails: what is no token is
 /// reported and becomes [`TokenKind::Error`].
 pub fn lex(files: &FileTable, file: FileId, sink: &mut Sink) -> Vec<Token> {
     let text = files.get(file).text();
-    let mut lexer = Lexer { file, text, at: 0, known_line_end: 0, sink };
+    let mut lexer = Lexer { file, text, at: 0, known_line_end: 0, endless_line: 0, sink };
     for (at, char) in text.char_indices().filter(|&(_, char)| is_hidden(char)) {
         let message = "hidden text-direction character is not allowed".to_string();
         lexer.report(Code::E0008, at, at + char.len_utf8(), message, None);
@@ -21,7 +24,7 @@ pub fn lex(files: &FileTable, file: FileId, sink: &mut Sink) -> Vec<Token> {
 pub(crate) fn lex_part(text: &str, part: Span, sink: &mut Sink) -> Vec<Token> {
     let text = &text[..part.end as usize];
     let at = part.start as usize;
-    let mut lexer = Lexer { file: part.file, text, at, known_line_end: 0, sink };
+    let mut lexer = Lexer { file: part.file, text, at, known_line_end: 0, endless_line: 0, sink };
     lexer.all_tokens()
 }
 
@@ -134,6 +137,8 @@ struct Lexer<'a> {
     at: usize,
     /// The end of the line that was looked at last, so that each line is searched only once.
     known_line_end: usize,
+    /// The end of the last line in which a text with quotes inside `${...}` had no clear end.
+    endless_line: usize,
     sink: &'a mut Sink,
 }
 
@@ -299,6 +304,9 @@ impl Lexer<'_> {
                     self.report(Code::E0004, start, self.at, message, None);
                     good = false;
                 }
+                if quote == '"' && !self.check_parts(start, line_end) {
+                    return TokenKind::Error;
+                }
                 return match (good, quote) {
                     (false, _) => TokenKind::Error,
                     (true, '"') => TokenKind::Text,
@@ -330,6 +338,102 @@ impl Lexer<'_> {
         self.report(Code::E0002, start, line_end, "text is not closed".to_string(), None);
         TokenKind::Error
     }
+
+    /// Checks that each `${...}` in the text that was just read has a `}` before any quote or `{`. If not, reports it
+    /// and goes on where the text was meant to end.
+    fn check_parts(&mut self, start: usize, line_end: usize) -> bool {
+        let quote = self.at - 1;
+        let mut at = start + 1;
+        while let Some(found) = find_dollar_brace(&self.text[at..quote]) {
+            let hole = at + found as usize;
+            let inside = hole + 2;
+            let length = self.text[inside..=quote].find(['}', '{', '"', '\'']);
+            let place = inside + length.expect("the text ends with a quote");
+            let symbol = &self.text[place..=place];
+            at = place + 1;
+            if symbol == "}" {
+                continue;
+            }
+            let is_known = self.endless_line == line_end;
+            let meant = if is_known { None } else { meant_end(&self.text[start..line_end]) };
+            let (from, to, detail) = if place == quote && meant.is_none() {
+                (hole, inside, "`${` is not closed before the text ends".to_string())
+            } else {
+                (place, at, format!("`{symbol}` cannot stand inside `${{...}}`"))
+            };
+            self.sink.push(Diagnostic {
+                place: Some(Label { span: self.span(from, to), message: detail }),
+                code: Code::E0106,
+                message: BAD_PART.to_string(),
+                labels: Vec::new(),
+                help: Some(NO_QUOTES.to_string()),
+            });
+            if let Some(meant) = meant {
+                self.at = start + meant;
+            } else if !is_known {
+                self.endless_line = line_end;
+                // With an odd number of quotes, the rest of the line is no code either.
+                let quotes = self.text[self.at..line_end].matches('"').count();
+                self.at = if quotes % 2 == 1 { line_end } else { self.at };
+            }
+            return false;
+        }
+        true
+    }
+}
+
+/// The message of `E0106`. What is wrong stands at the place.
+pub(crate) const BAD_PART: &str = "bad `${}` in text";
+
+/// Where a text at the start of a line ends if texts and braces may stand inside its `${...}`.
+fn meant_end(line: &str) -> Option<usize> {
+    // The quotes and braces that are open here.
+    let mut open = vec!['"'];
+    let mut at = 1;
+    while let Some(char) = line[at..].chars().next() {
+        let in_text = open.last() == Some(&'"');
+        let rest = &line[at..];
+        at += match char {
+            '\\' => 1 + rest[1..].chars().next().map_or(0, char::len_utf8),
+            '$' if in_text && rest.starts_with("${") => {
+                open.push('{');
+                2
+            }
+            '"' if in_text => {
+                open.pop();
+                if open.is_empty() {
+                    return Some(at + 1);
+                }
+                1
+            }
+            '"' => {
+                open.push('"');
+                1
+            }
+            '{' if !in_text => {
+                open.push('{');
+                1
+            }
+            '}' if !in_text => {
+                open.pop();
+                1
+            }
+            // A character such as `'"'`.
+            '\'' if !in_text => {
+                let inside = rest[1..]
+                    .chars()
+                    .next()
+                    .map_or(0, |char| if char == '\\' { 2 } else { char.len_utf8() });
+                if rest.get(1 + inside..).is_some_and(|rest| rest.starts_with('\'')) {
+                    inside + 2
+                } else {
+                    1
+                }
+            }
+            _ => char.len_utf8(),
+        };
+    }
+    None
 }
 
 #[cfg(test)]

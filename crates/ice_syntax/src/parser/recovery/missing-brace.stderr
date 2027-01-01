@@ -1,0 +1,13 @@
+error[E0101]: expected `}`, found `fn`
+  --> missing-brace.icy:6:1
+   |
+ 6 | fn second() {
+   | ^^
+   |
+
+error[E0101]: expected an expression, found `}`
+   --> missing-brace.icy:12:1
+    |
+ 12 | }
+    | ^
+    |

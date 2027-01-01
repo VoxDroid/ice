@@ -233,8 +233,8 @@ fn a_bad_token_is_reported_only_by_the_lexer() {
 
 #[test]
 fn what_comes_before_an_error_is_kept() {
-    assert_eq!(run("use a\nuse b\nuse\nuse c").0, "(use a)\n(use b)\n");
-    assert_eq!(run("use a use b").0, "(use a)\n");
+    assert_eq!(run("use a\nuse b\nuse\nuse c").0, "(use a)\n(use b)\n(error)\n(use c)\n");
+    assert_eq!(run("use a use b").0, "(error)\n");
 }
 
 #[test]
@@ -298,7 +298,8 @@ fn pattern(text: &str) -> Result<String, String> {
     let mut parser = Parser {
         text,
         input: Input { tokens, at: 0, end, open: vec![], in_text: false },
-        broken: vec![],
+        is_brace_missing: false,
+        has_recovered: false,
         depth: 0,
         deepest: 0,
         tree,
@@ -581,11 +582,7 @@ fn bad_parts_of_texts_are_explained() {
         (r#""${1x}""#, "E0106@4 bad `${}` in text | unknown number ending `x`"),
         (r#""${a\n\n}""#, "E0106@4 bad `${}` in text | unexpected character `\\`"),
         (r#""${a; b}""#, "E0106@4 bad `${}` in text | expected `}`, found `;`"),
-        (r#""${a["b"]}""#, "E0106@1 bad `${}` in text | `${` is not closed before the text ends"),
-        (
-            r#"f("${m["k"]} ${n["l"]}"); 1 = 2"#,
-            "E0106@3 bad `${}` in text | `${` is not closed before the text ends",
-        ),
+        (r#""${a["b"]}""#, "E0106@5 bad `${}` in text | `\"` cannot stand inside `${...}`"),
         (r#""${a // b}""#, "E0106@5 bad `${}` in text | a comment cannot stand inside `${...}`"),
         (r#""${/// a}""#, "E0106@3 bad `${}` in text | a comment cannot stand inside `${...}`"),
     ] {
@@ -602,89 +599,121 @@ fn bad_parts_of_texts_are_explained() {
 }
 
 #[test]
-fn quotes_in_a_part_of_a_text_give_one_error() {
-    let inside = [
-        r"\n", "b", "día", "it's", "1st", "0x", "#", r"\d+", ", ", "}", "{", "", "// c", "a b",
-        "${b}", "a${",
-    ];
-    for quoted in inside {
-        let text = format!("a(\"é ${{c.join(\"{quoted}\")}} d\")");
-        let message = "E0106@6 bad `${}` in text | `${` is not closed before the text ends";
-        assert_eq!(code_error(&text), message, "{text}");
-        assert_eq!(code_error(&format!("{text}\n")), message, "{text}");
-    }
-}
-
-#[test]
-fn nothing_after_a_bad_part_of_a_text_is_read_as_code() {
+fn a_text_with_quotes_inside_ends_where_it_was_meant_to() {
     for inside in [
-        r#"s.replace('}', "")"#,
-        r#"s.trim_end('}').split(",")"#,
-        r#"xs.map(|x| { x }).join("\n")"#,
+        r#"c.join("\n")"#,
+        r#"c("$5 $")"#,
+        r#"c("día", "it's", "1st", "0x", "\\d+", "}", "{", "", "// c", "${b}")"#,
+        r#"s.replace('}', "").a('"').b('\'').c('"#,
         r##"P{x: 1}.show("#")"##,
-        r#"a b} ${c["é"]"#,
-        r#"} ${c["é"]"#,
-        "",
-        "a // b",
-        "a +",
-        "1x",
+        "do { a }",
+        "|x| { x }",
     ] {
-        for after in ["", " b c", r" \d é #", " 0x 'ab"] {
-            let (_, errors) = run(&format!("fn f() {{\n g(\"${{{inside}}}\"{after})\n}}"));
-            assert_eq!(errors.len(), 1, "{inside}{after}: {errors:?}");
-            assert!(errors[0].starts_with("E0106"), "{errors:?}");
-        }
+        let text = format!("g(\"é ${{{inside}}} d\", b c)\n 1 = 2");
+        let (_, errors) = run(&format!("fn f() {{\n{text}\n}}"));
+        let codes: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
+        assert_eq!(codes, ["E0106", "E0105"], "{text}: {errors:?}");
+        assert!(errors[0].ends_with("cannot stand inside `${...}`"), "{errors:?}");
+    }
+    // Here nobody can know it.
+    let two = "fn f() {\n g(\"${a\", \"${b\")\n \"${a[\"b]}\" é\n 1 = 2\n}";
+    let codes: Vec<String> = run(two).1.iter().map(|error| error[..5].to_string()).collect();
+    assert_eq!(codes, ["E0106", "E0106", "E0106", "E0105"]);
+}
+
+#[test]
+fn many_bad_texts_in_one_line_are_fast() {
+    let start = std::time::Instant::now();
+    let (_, errors) = run(&format!("fn f() {{ {} }}", "\"${a\" ".repeat(100_000)));
+    assert!(errors.len() > 99_000);
+    assert!(start.elapsed().as_secs() < 8, "{:?}", start.elapsed());
+}
+
+#[test]
+fn five_mistakes_give_five_errors() {
+    for (source, codes) in [
+        (
+            "fn a() { let x = }\nfn b() { c d }\nfn e(f) {}\nstruct G { h Int, i: J }\nconst k = 1",
+            vec!["E0101"; 5],
+        ),
+        (
+            "fn f() {\n a b\n let = 1\n f(1 2)\n g[\n if { c }\n h\n}",
+            vec!["E0101", "E0101", "E0101", "E0101"],
+        ),
+        ("fn f() {\n if a {\n  b c\n  d\n }\n e f\n}", vec!["E0101"; 2]),
+        ("struct A {\n a\n b: C\n c D\n}\nenum B {\n 1\n c(\n}\nenum D {}", vec!["E0101"; 5]),
+        (
+            "trait T {\n fn a(\n type\n fn b()\n x\n}\nimpl T {\n struct B {}\n pub x\n fn f() {}\n}",
+            vec!["E0103", "E0103", "E0101", "E0101", "E0101"],
+        ),
+        ("extern \"c\" {\n fn a(x)\n b\n fn c()\n}", vec!["E0101"; 2]),
+        ("fn f() { f(a; b); c d }", vec!["E0101"; 2]),
+        ("fn a() {} }\nfn b() { c d }\n)\nfn e() { f g }", vec!["E0101"; 4]),
+        ("x y\nz", vec!["E0101"; 2]),
+        ("trait T {\n pub fn a()\n b c\n}", vec!["E0101"; 2]),
+        ("fn f() {\n a b { ( }\n c d\n}", vec!["E0101"; 2]),
+    ] {
+        let (_, errors) = run(source);
+        let found: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
+        assert_eq!(found, codes, "{source}: {errors:#?}");
     }
 }
 
 #[test]
-fn a_broken_text_hides_nothing_else() {
-    let codes = |source: &str| -> Vec<String> {
-        run(source).1.iter().map(|error| error[..8].to_string()).collect()
-    };
-    // The parser stops at the first mistake and never reaches the text.
-    assert_eq!(codes("const A: B = 0x + \"${a(\"#\")}\"\n#"), ["E0005@13", "E0001@24", "E0001@30"]);
-    assert_eq!(codes("const A: B = \"${a(\"#\")}\"\n#"), ["E0106@14", "E0001@25"]);
-    // Hidden characters in the same line.
-    assert_eq!(codes("const A: B = \"${a(\"\u{202E}\")}\""), ["E0106@14", "E0008@19"]);
-    // Without a message about the text, everything is reported.
-    assert_eq!(codes("test \"${a(\"#\")}\" {}").len(), 1);
+fn a_missing_brace_does_not_hide_the_next_functions() {
+    for first in [
+        "fn a() { b",
+        "fn a() {\n if b {\n c\n}",
+        "fn a() {\n match b { c => {\n d\n }",
+        "fn a() {\n f(b c {\n",
+        "struct A {\n b: C",
+        "enum A {\n b",
+        "impl A {\n fn b() {\n c\n}\n",
+        "impl A {\n fn b() {\n c\n pub fn d() {}\n}",
+        "trait A {\n fn b()\n struct C {}\n",
+        "fn a(b {\n c\n}",
+    ] {
+        let source =
+            format!("{first}\npub fn b() {{ c }}\n\n@x\nfn c() {{\n d e\n}}\nconst F: G = 1");
+        let (tree, errors) = run(&source);
+        assert_eq!(errors.len(), 2, "{source}\n{errors:#?}\n{tree}");
+        assert!(
+            errors.iter().any(|error| error.ends_with("expected `}`, found a name")),
+            "{errors:?}"
+        );
+        assert!(tree.contains("(const F G 1)"), "{tree}");
+    }
 }
 
 #[test]
-fn only_what_lies_in_a_broken_part_is_its_result() {
-    let mut files = FileTable::default();
-    let file = files.add("a.icy", Vec::new()).expect("a good file");
-    let part = |start, end| Span { file, start, end };
-    let broken = [part(5, 8), part(20, 30)];
-    let hidden = |start| {
-        let place = Some(Label { span: part(start, start + 1), message: String::new() });
-        let message = String::new();
-        let problem =
-            Diagnostic { place, code: Code::E0001, message, labels: Vec::new(), help: None };
-        is_result_of(&broken, &problem)
-    };
-    let found: Vec<u32> = (0..40).filter(|&start| hidden(start)).collect();
-    assert_eq!(found, (5..8).chain(20..30).collect::<Vec<_>>());
+fn an_error_node_stands_for_what_is_bad() {
+    let (tree, _) = run("fn f() { a; b c; d }\nlet\nfn g() { 1 2; }");
+    assert_eq!(tree, "(fn f {a (error) d})\n(error)\n(fn g {(error);})\n");
+}
+
+/// What a user sees. Item 1.10 moves the files to `tests/ui/recovery`.
+#[test]
+fn recovery_snapshots() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/parser/recovery");
+    for name in ["five-mistakes", "missing-brace"] {
+        let source = std::fs::read(format!("{folder}/{name}.icy")).expect("the program is there");
+        let mut files = FileTable::default();
+        let file = files.add(&format!("{name}.icy"), source).expect("a good file");
+        let mut sink = Sink::default();
+        parse(&files, file, &mut sink);
+        let mut shown = Vec::new();
+        ice_base::render(&sink.finish(), &files, ice_base::Format::Plain, &mut shown)
+            .expect("memory can be written");
+        let wanted = std::fs::read_to_string(format!("{folder}/{name}.stderr"));
+        let wanted = wanted.expect("the snapshot is there").replace("\r\n", "\n");
+        assert_eq!(String::from_utf8_lossy(&shown), wanted, "{name}");
+    }
 }
 
 #[test]
 fn a_hidden_character_in_a_text_is_reported_once() {
     let text = "\"${a\u{202E}}\"";
     assert_eq!(code_error(text), "E0008@4 hidden text-direction character is not allowed");
-}
-
-#[test]
-fn the_help_for_texts_names_quotes_and_braces() {
-    for text in ["${a", "${'", "${{"] {
-        let mut files = FileTable::default();
-        let source = format!("const A: Str = \"{text}\"");
-        let file = files.add("a.icy", source.into_bytes()).expect("a good file");
-        let mut sink = Sink::default();
-        parse(&files, file, &mut sink);
-        let help = sink.finish().remove(0).help.unwrap_or_default();
-        assert!(help.contains("quotes and braces cannot stand inside"), "{help}");
-    }
 }
 
 #[test]
