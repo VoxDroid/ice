@@ -1,0 +1,61 @@
+item = "1.7"
+commit = "d9c5b0a68d2e4b8c0bac599ebf96b60c607fefbb"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.7"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = '''Ten mutations, one at a time, cargo test -p ice_syntax, each undone. Nine caught: escape skip of find_dollar_brace, empty text parts, `'` removed from the hole end set, trailing-token check, restoring the input, lexer problems mapped to E0106, the `}` wording, the last text part, trivia removal. One survived: E0111 removed from is_limit.'''
+
+[[attacks]]
+tried = '''Comments inside a hole: "${x // 2}", "total: ${price // tax} eur", "${a /// b}", "${a // }"'''
+result = '''All accepted with no message. The tree is (text x) or (text "total: " price " eur"): the rest of the hole is silently thrown away.'''
+
+[[attacks]]
+tried = '''Quotes inside a hole: "${a["b"]}", f("${m["k"]}"), "${f("x")}", "${"u"}"'''
+result = '''E0106 followed by a second error for the same cause (E0101 "expected `}`, found a name", or E0001).'''
+
+[[attacks]]
+tried = '''State after a failed hole: "${(}" ; x("${)}"), "${[}" ; c d, "${ }" ; "${ }" ; c d; escapes \\\${a} and \\\\${a}; multi-byte characters around and inside'''
+result = '''Brackets, input and later errors are restored correctly, escapes and byte positions are right.'''
+
+[[attacks]]
+tried = '''Depth limit around holes, 1,000,000 holes in one text, 4,000,000 `$`, 80,000 bad holes, 300,000 random texts (release build, catch_unwind)'''
+result = '''E0110 at 256 only; 147 ms, 19 ms and 37 ms; no panic.'''
+
+[criteria]
+complete = "fail: a hole holding `//` is accepted and cut short without a message, so not every wrong hole gives E0106"
+spec = "fail: reference.md section 2 fixes the message of E0106 as 'bad `${}` in text'; no E0106 the code emits uses it. language.md 2.2 says a hole is an expression, but comments are dropped silently"
+wall = "fail: new message texts for E0106 were made up although reference.md fixes one; extra files (parser.rs, lexer.rs, tree.rs, dump.rs, lib.rs, tests) are needed plumbing and would be fine"
+grounded = "fail: traced E0106, E0110, E0111 (reference.md), escapes and `$a` (language.md 2.2), help about quotes and braces (card): all found except the E0106 message texts, which come from no document"
+tests = "fail: no test for a comment in a hole, the tests lock in messages that differ from reference.md, and removing E0111 from is_limit breaks no test"
+safety = "n/a: only ice_syntax changed, no unsafe code and no ownership checking"
+errors = "fail: silent acceptance of \"${x // 2}\", and quotes in a hole give two errors for one cause; no crash in 300,000 random texts"
+simple = "pass: one 72-line module that reuses the lexer and the expression parser; no dead code seen in the diff"
+speed = "pass: release run: 1,000,000 holes in 147 ms, 80,000 bad holes in 37 ms, linear scans"
+docs = "pass: tree.rs documents the new nodes; no changelog, explain page or user doc describes this behaviour yet; blockers.md has the open question"
+honest = "pass: check_all.py passes with 100% coverage, the diff removes no test or gate, and the pattern and test name gap is written in blockers.md"
+
+[[findings]]
+level = "blocker"
+text = '''A comment inside `${...}` is silently dropped: "${x // 2}" builds the text of x alone, with no message. Someone who writes `//` as division gets a wrong result. expression_in_text removes trivia, comments included. Reject it with E0106 and add a test.'''
+open = true
+
+[[findings]]
+level = "blocker"
+text = '''E0106 does not have the message that reference.md section 2 fixes, 'bad `${}` in text'. "${}" prints "expected an expression, found `}`", "${a" prints "`${` is not closed". If the table's wording cannot carry the detail, that is a question for the owner, not a new text.'''
+open = true
+
+[[findings]]
+level = "major"
+text = '''Quotes inside a hole, the mistake the card calls out, give two errors: "${a["b"]}" gives E0106 and then E0101 "expected `}`, found a name". text_in_code returns Literal and parsing goes on in the middle of the broken text. no-guessing.md: no second error for the same cause.'''
+open = true
+
+[[findings]]
+level = "minor"
+text = '''No test covers a limit E0111 inside a hole: the is_limit branch can lose E0111 and all tests pass.'''
+open = true
+
+[[findings]]
+level = "minor"
+text = '''extern "${x}" fn f() {} is also accepted without a message. The question in blockers.md (a real one: the design does not answer it) names patterns and test names only; add the ABI text of extern.'''
+open = true
