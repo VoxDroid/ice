@@ -1,0 +1,69 @@
+item = "1.8"
+commit = "39564b604de919a2c425385ffdcea62843bdb525"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.8"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = "11 mutations, one at a time, ice_syntax lib tests. Caught: is_next set to false or asking without attributes, no `input.at > first` guard (hangs), no is_brace_missing in the recover condition, continues_line always ignored, is_member const arm, odd quote count in lexer.rs. is_next without has_recovered survived the lib tests and was caught by compare_parsers.py (45 programs). Survived the lib tests (compare_parsers not run): is_next without `level != Level::Parts`, no pop for `]` in recover, `Some(Fn) => true` in is_item_start."
+
+[[attacks]]
+tried = "`fn main()` without `{`, followed by 60 `let` lines and `}`: one mistake."
+result = "62 errors, 60 of them 'expected an item, found `let`'. A missing `{` after `for x in xs` alone gives 3 errors."
+
+[[attacks]]
+tried = "Five mistakes in one function, the first a missing `)`: print(\"x\" / let = 1 / let b 2 / c d / f(,)."
+result = "1 error. The other four are not reported."
+
+[[attacks]]
+tried = "fn a() without `{`; fn b() with a missing `}` of an `if`; fn c() { let = 1 }."
+result = "4 errors for 3 mistakes, and the mistake in the third function is not reported."
+
+[[attacks]]
+tried = "let v = [1, 2) / let = 1, and in a second function x(a] / let = 1: four mistakes."
+result = "2 errors. Both `let = 1` are lost."
+
+[[attacks]]
+tried = "`if x { y() else { z() } }` with the `}` before else missing, then one more bad function."
+result = "2 errors for the one missing brace (4:5 and 9:1), then the third."
+
+[[attacks]]
+tried = "Seven kinds of broken file with 20,000 and 200,000 lines or repeats, including bad texts in one line."
+result = "All linear, under 0.25 s in a release build. No loop, no crash."
+
+[criteria]
+complete = "fail: the item says five mistakes report five errors. Five mistakes after a missing `)` give 1 error."
+spec = "fail: compiler.md section 9 says no more than one error per root cause. One missing `{` gives 3 to 62 errors."
+wall = "pass: parser files, lexer for the E0106 end, one forced expectation in ice_cli; snapshots elsewhere are noted in as-built.md."
+grounded = "pass: traced E0101, E0105, E0106, depth 256 and 8 MiB to reference.md, language.md 2.2 and as-built.md."
+tests = "fail: no test for a missing `{` or for mistakes after a missing `)`; three mutations survive the lib tests."
+safety = "n/a: only ice_syntax changed, which accepts or rejects syntax and has no unsafe."
+errors = "fail: places are right for the first error, but a missing `{` gives a long list of false 'expected an item' errors."
+simple = "pass: one function for entries and one for skipping, no dead code seen; clippy passes in check_all.py."
+speed = "pass: 200,000-line broken files parse in under 0.25 s in a release build, and meant_end runs once per bad line."
+docs = "fail: as-built.md describes the skipping, but not that mistakes are lost after an unclosed `(` or `[`."
+honest = "fail: tests/ui/recovery is empty with a stated reason (acceptable), but the lost and extra errors are written nowhere."
+
+[[findings]]
+level = "blocker"
+text = "One missing `{` before a block is a very common mistake and cascades: the `}` of that block closes the function, and every later line is reported as 'expected an item'. Repro: `fn main()` + 60 `let` lines + `}` gives 62 errors; `fn main() {\n for x in xs\n print(x)\n }\n print(\"after\")\n}` gives 3. Also in impl methods and `struct P` without `{`."
+open = true
+
+[[findings]]
+level = "blocker"
+text = "After an unclosed `(` or `[` (also a mismatched `[1, 2)`), newlines make no `;`, so recovery skips the rest of the function and every later mistake in it is silent. Repro: `fn a() {\n print(\"x\"\n let = 1\n let b 2\n c d\n f(,)\n}` gives 1 error for 5 mistakes."
+open = true
+
+[[findings]]
+level = "major"
+text = "is_brace_missing compares brace counts of the whole file, so a missing `{` elsewhere switches it off and the card's second test fails. Repro: `fn a()\n x()\n}\n\nfn b() {\n if y {\n z()\n}\n\nfn c() {\n let = 1\n}`: 4 errors, and `let = 1` in the third function is not reported."
+open = true
+
+[[findings]]
+level = "major"
+text = "A missing `}` inside a function often gives two errors. Repro: `fn a() {\n if x {\n y()\n else {\n z()\n }\n}\n\nfn b() {\n let = 1\n}`: errors at `else` and again at `fn b`."
+open = true
+
+[[findings]]
+level = "minor"
+text = "Untested rules: `level != Level::Parts` in is_next, the `]` arm in recover, and `Some(Fn) => after != Some(LeftParen)` can each be removed with the ice_syntax tests still green."
+open = true
