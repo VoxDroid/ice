@@ -1,0 +1,16 @@
+[package]
+name = "ice_driver"
+description = "Runs the stages of the Ice compiler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ice_base = { path = "../ice_base" }
+ice_syntax = { path = "../ice_syntax" }
+
+[lints]
+workspace = true

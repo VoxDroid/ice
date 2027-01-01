@@ -30,3 +30,18 @@ Options:
 
 Works without it: everything that does not need `ice_fmt`. Go on with 1.10.
 Status: waiting for the owner
+
+## 1.10 What `ice check` does without a project, with a file, and with links
+
+`ice check` is built on the branch `build/check`. All gates pass there. It uses the answers marked "built", so that it could be tested. It is not accepted before the owner has answered.
+
+Question: which answer is right for each of the three points below?
+Searched: reference.md sections 1, 2, 3 and 8, language.md section 1, compiler.md, the card; words: `ice.toml`, project, link, circle, `E0701`.
+Options:
+
+1. No `ice.toml` in the current folder or above it. A, recommended and built: `E0701`, "cannot read `ice.toml`" with the reason, exit code 1, and the help to go to a project or to name a file. B: wrong usage, exit code 2.
+2. `ice check FILE`. The card asks for a single file, and reference.md section 8 does not list it. A, recommended and built: one file with any name, checked alone, also inside a project. A folder is `E0701`. Its path is shown as it was typed, with `/`. B: only names that end in `.icy`, and the path is made relative.
+3. A link below `src/` that leads back to a folder around it. A, recommended and built: it is skipped without a message, and other links are followed. B: it is an error.
+
+Works without it: everything that does not need `ice_driver`.
+Status: waiting for the owner

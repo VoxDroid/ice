@@ -11,6 +11,15 @@ name = "ice_cli"
 version = "0.0.1"
 dependencies = [
  "ice_base",
+ "ice_driver",
+ "ice_syntax",
+]
+
+[[package]]
+name = "ice_driver"
+version = "0.0.1"
+dependencies = [
+ "ice_base",
  "ice_syntax",
 ]
 
