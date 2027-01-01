@@ -2,7 +2,7 @@
 
 use ice_base::Span;
 
-use crate::parser::{Failed, Parsed, Parser};
+use crate::parser::{Parsed, Parser, small};
 use crate::{Expression, Node, NodeId};
 
 const NO_QUOTES: &str = "quotes and braces cannot stand inside `${...}`: give the value a name with `let`, and use the name here";
@@ -20,7 +20,11 @@ impl Parser<'_> {
                 // Without a `}`, a quote inside `${...}` has probably ended the text too early, as in `"${a["b"]}"`.
                 // Then what comes next is a piece of the text and no code.
                 let is_whole = self.source(hole).contains('}');
-                return if is_whole { Ok(Expression::Literal) } else { Err(Failed) };
+                return if is_whole {
+                    Ok(Expression::Literal)
+                } else {
+                    Err(self.line_is_broken(token))
+                };
             };
             parts.push(value);
             rest.start = end;
@@ -69,8 +73,4 @@ fn find_dollar_brace(text: &str) -> Option<u32> {
         at += if text[at..].starts_with('\\') { 2 } else { 1 };
     }
     None
-}
-
-fn small(length: usize) -> u32 {
-    u32::try_from(length).expect("files are smaller than 4 GiB")
 }

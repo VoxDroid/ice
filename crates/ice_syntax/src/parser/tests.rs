@@ -298,6 +298,7 @@ fn pattern(text: &str) -> Result<String, String> {
     let mut parser = Parser {
         text,
         input: Input { tokens, at: 0, end, open: vec![], in_text: false },
+        broken: vec![],
         depth: 0,
         deepest: 0,
         tree,
@@ -578,6 +579,7 @@ fn bad_parts_of_texts_are_explained() {
         (r#""${a.fn}""#, "E0106@5 bad `${}` in text | `fn` is a reserved word"),
         (r#""${a\n}""#, "E0106@4 bad `${}` in text | unexpected character `\\`"),
         (r#""${1x}""#, "E0106@4 bad `${}` in text | unknown number ending `x`"),
+        (r#""${a\n\n}""#, "E0106@4 bad `${}` in text | unexpected character `\\`"),
         (r#""${a; b}""#, "E0106@4 bad `${}` in text | expected `}`, found `;`"),
         (r#""${a["b"]}""#, "E0106@1 bad `${}` in text | `${` is not closed"),
         (r#"f("${m["k"]} ${n["l"]}"); 1 = 2"#, "E0106@3 bad `${}` in text | `${` is not closed"),
@@ -594,6 +596,51 @@ fn bad_parts_of_texts_are_explained() {
     let many_parts = format!("fn f() {{ \"${{({}a)}}\" }}", "a, ".repeat(255));
     assert!(error(&many_parts).starts_with("E0111"));
     assert!(error(&many_parts).ends_with("too many parts in this tuple"));
+}
+
+#[test]
+fn quotes_in_a_part_of_a_text_give_one_error() {
+    let inside = [
+        r"\n", "b", "día", "it's", "1st", "0x", "#", r"\d+", ", ", "}", "{", "", "// c", "a b",
+        "${b}", "a${",
+    ];
+    for quoted in inside {
+        let text = format!("a(\"é ${{c.join(\"{quoted}\")}} d\")");
+        let message = "E0106@6 bad `${}` in text | `${` is not closed";
+        assert_eq!(code_error(&text), message, "{text}");
+        assert_eq!(code_error(&format!("{text}\n")), message, "{text}");
+    }
+}
+
+#[test]
+fn a_broken_text_hides_nothing_else() {
+    let codes = |source: &str| -> Vec<String> {
+        run(source).1.iter().map(|error| error[..8].to_string()).collect()
+    };
+    // The parser stops at the first mistake and never reaches the text.
+    assert_eq!(codes("const A: B = 0x + \"${a(\"#\")}\"\n#"), ["E0005@13", "E0001@24", "E0001@30"]);
+    assert_eq!(codes("const A: B = \"${a(\"#\")}\"\n#"), ["E0106@14", "E0001@25"]);
+    // Hidden characters in the same line.
+    assert_eq!(codes("const A: B = \"${a(\"\u{202E}\")}\""), ["E0106@14", "E0008@19"]);
+    // Without a message about the text, everything is reported.
+    assert_eq!(codes("test \"${a(\"#\")}\" {}").len(), 1);
+}
+
+#[test]
+fn only_what_lies_in_a_broken_part_is_its_result() {
+    let mut files = FileTable::default();
+    let file = files.add("a.icy", Vec::new()).expect("a good file");
+    let part = |start, end| Span { file, start, end };
+    let broken = [part(5, 8), part(20, 30)];
+    let hidden = |start| {
+        let place = Some(Label { span: part(start, start + 1), message: String::new() });
+        let message = String::new();
+        let problem =
+            Diagnostic { place, code: Code::E0001, message, labels: Vec::new(), help: None };
+        is_result_of(&broken, &problem)
+    };
+    let found: Vec<u32> = (0..40).filter(|&start| hidden(start)).collect();
+    assert_eq!(found, (5..8).chain(20..30).collect::<Vec<_>>());
 }
 
 #[test]

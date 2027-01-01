@@ -23,10 +23,11 @@ pub(crate) type Parsed<T = NodeId> = Result<T, Failed>;
 
 /// Parses a file. What is wrong is reported, and the tree holds what came before it.
 pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
-    let mut tokens = lex(files, file, sink);
+    let mut problems = Sink::default();
+    let mut tokens = lex(files, file, &mut problems);
     tokens.retain(|token| !token.kind.is_trivia());
     let text = files.get(file).text();
-    let end = u32::try_from(text.len()).expect("files are smaller than 4 GiB");
+    let end = small(text.len());
     let end = Span { file, start: end, end };
     let mut parser = Parser {
         text,
@@ -34,10 +35,17 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
         depth: 0,
         deepest: 0,
         tree: Tree::default(),
+        broken: Vec::new(),
         sink,
     };
     parser.start();
-    parser.tree
+    let Parser { tree, broken, .. } = parser;
+    for problem in problems.finish() {
+        if !is_result_of(&broken, &problem) {
+            sink.push(problem);
+        }
+    }
+    tree
 }
 
 /// What is read: a file, or what stands in a text inside `${...}`.
@@ -58,6 +66,9 @@ pub(crate) struct Parser<'a> {
     /// The depth of the deepest token since the last chain began. See [`Parser::in_chain`].
     pub(crate) deepest: usize,
     pub(crate) tree: Tree,
+    /// Parts of lines that the lexer took for code, although they belong to a text with quotes inside `${...}`.
+    /// The text has been reported. In order.
+    broken: Vec<Span>,
     sink: &'a mut Sink,
 }
 
@@ -148,14 +159,22 @@ impl Parser<'_> {
         Ok(self.tree.add(Node::Name, name))
     }
 
+    /// Notes that the rest of the line after this text belongs to the text, which is broken.
+    pub(crate) fn line_is_broken(&mut self, text: Span) -> Failed {
+        let rest = Span { start: text.end, ..self.input.end };
+        let length = self.source(rest).find('\n').map_or(rest.end - rest.start, small);
+        self.broken.push(Span { end: rest.start + length, ..rest });
+        Failed
+    }
+
     /// Reads the expression that stands in a text inside `${...}`. `close` is the place of the `}`.
     pub(crate) fn expression_in_text(&mut self, start: u32, close: Span) -> Parsed {
         let mut problems = Sink::default();
         let inside = Span { start, end: close.start, ..close };
         let mut tokens = lex_part(self.text, inside, &mut problems);
-        for problem in problems.finish() {
+        if let Some(problem) = problems.finish().into_iter().next() {
             let span = problem.place.map_or(inside, |place| place.span);
-            self.report_in_text(span, problem.message, None);
+            return Err(self.report_in_text(span, problem.message, None));
         }
         // Dropped without a word, `${price // tax}` would be only the price.
         let is_comment = |kind| matches!(kind, TokenKind::Comment | TokenKind::DocComment);
@@ -338,6 +357,18 @@ impl Parser<'_> {
         }
         Ok(self.tree.add_list(entries))
     }
+}
+
+/// Whether the lexer found this only because a broken text made it read text as code. Hidden characters are always
+/// reported.
+fn is_result_of(broken: &[Span], problem: &Diagnostic) -> bool {
+    let at = problem.place.as_ref().map(|place| place.span.start);
+    let next = broken.partition_point(|part| Some(part.end) <= at);
+    problem.code != Code::E0008 && broken.get(next).is_some_and(|part| Some(part.start) <= at)
+}
+
+pub(crate) fn small(length: usize) -> u32 {
+    u32::try_from(length).expect("files are smaller than 4 GiB")
 }
 
 /// How messages call a token.
