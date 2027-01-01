@@ -34,6 +34,8 @@ struct Output {
     after_comment: Option<(usize, bool)>,
     /// The indentation of the line that is being written.
     indent: usize,
+    /// The indentation of the lines on which the open heads start.
+    heads: Vec<usize>,
     space: bool,
 }
 
@@ -128,6 +130,15 @@ pub(crate) fn print(docs: &[Doc]) -> String {
             Doc::Bracket(docs) | Doc::Aligned(docs) => {
                 push(&mut stack, docs, output.next_indent(), mode);
             }
+            Doc::Head => output.heads.push(output.next_indent()),
+            Doc::HeadEnd => {
+                output.heads.pop();
+            }
+            Doc::Headed(docs) => {
+                let head = output.heads.last().copied().unwrap_or(indent);
+                push(&mut stack, docs, head, mode);
+            }
+            Doc::Condition(docs) => push(&mut stack, docs, indent, mode),
             Doc::Nest(docs) => {
                 push(&mut stack, docs, indent + if broken { INDENT } else { 0 }, mode);
             }
@@ -242,13 +253,21 @@ impl Measure<'_, '_, '_> {
                 Doc::IfBroken(text) if broken => text.len(),
                 Doc::IfFlat(text) if !broken => text.len(),
                 Doc::IfBroken(_) | Doc::IfFlat(_) | Doc::Blank => 0,
-                Doc::Bracket(docs) if broken && !in_rest && !self.as_printed => {
+                Doc::Head | Doc::HeadEnd => 0,
+                Doc::Condition(docs) => {
+                    let mode = if in_rest || self.as_printed { mode } else { Mode::Flat };
+                    push(&mut inside, docs, 0, mode);
+                    0
+                }
+                Doc::Bracket(docs) | Doc::Headed(docs)
+                    if broken && !in_rest && !self.as_printed =>
+                {
                     room = WIDTH.saturating_sub(self.indent);
                     // Its last document is the closing bracket, after the line break before it.
                     push(&mut inside, &docs[docs.len() - 1..], 0, mode);
                     0
                 }
-                Doc::Bracket(docs) | Doc::Aligned(docs) => {
+                Doc::Bracket(docs) | Doc::Headed(docs) | Doc::Aligned(docs) => {
                     push(&mut inside, docs, 0, mode);
                     0
                 }

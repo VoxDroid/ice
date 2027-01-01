@@ -16,6 +16,8 @@ pub(crate) struct Braces {
     pub(crate) grouped: bool,
     /// What stands between the entries of one line.
     pub(crate) comma: Option<&'static str>,
+    /// They are the block of an `if`, `while`, `for` or `match`.
+    pub(crate) headed: bool,
     /// A `;` after the last entry is kept.
     pub(crate) closed: bool,
 }
@@ -276,7 +278,7 @@ impl<'a> Builder<'a> {
         self.space();
         let parts = self.tree.list(parts);
         let forced = self.is_over_lines();
-        let braces = Braces { forced, grouped: true, comma: Some(","), closed: false };
+        let braces = Braces { forced, grouped: true, comma: Some(","), ..Braces::default() };
         self.braced(parts.len(), braces, &|builder, index| {
             builder.separate(Doc::Line, index == 0, false);
             builder.node(parts[index]);
@@ -344,7 +346,8 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        self.bracket(Doc::Bracket, |builder| {
+        let wrap = if braces.headed { Doc::Headed } else { Doc::Bracket };
+        self.bracket(wrap, |builder| {
             builder.nest(|builder| {
                 for index in 0..count {
                     if let Some(comma) = braces.comma.filter(|_| index > 0) {
@@ -409,9 +412,6 @@ impl<'a> Builder<'a> {
                 };
                 let run = 1 + names[done..].windows(2).take_while(follows).count();
                 builder.line(if done == 0 { Doc::SoftLine } else { Doc::Line });
-                if done > 0 {
-                    builder.gap();
-                }
                 builder.comments_before_next();
                 builder.sorted_run(&names[done..done + run], done + run == names.len());
                 done += run;
@@ -423,10 +423,6 @@ impl<'a> Builder<'a> {
     }
 
     fn sorted_run(&mut self, names: &[NodeId], is_last_run: bool) {
-        // An empty line stays at its place in the sorted names.
-        let is_after_empty =
-            |&name: &NodeId| self.is_after_empty_line(self.tree.span(name).start as usize);
-        let blanks: Vec<bool> = names.iter().map(is_after_empty).collect();
         let mut end = self.position();
         let mut entries: Vec<Sorted<'a>> = names
             .iter()
@@ -450,9 +446,6 @@ impl<'a> Builder<'a> {
         for (index, entry) in entries.into_iter().enumerate() {
             if index > 0 {
                 self.push(Doc::Line);
-                if blanks[index] {
-                    self.push(Doc::Blank);
-                }
             }
             self.docs.extend(entry.docs);
             let is_last = is_last_run && index + 1 == count;

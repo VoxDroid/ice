@@ -797,12 +797,6 @@ fn empty_lines_between_entries_of_a_broken_list_stay() {
     )]);
     keeps(&["const C: T = [\n    a,\n\n    // x\n\n    b,  // y\n\n    c,\n]\n"]);
     gives(&[("const C: T = [a,\n\n b]", "const C: T = [a, b]\n")]);
-    // The names of a `use` are sorted, and an empty line stays at its place.
-    gives(&[(
-        &format!("use s.{{\n    {a},\n\n    {b},\n    {c},\n}}"),
-        &format!("use s.{{\n    {c},\n\n    {b},\n    {a},\n}}\n"),
-    )]);
-    gives(&[("use s.{b,\n\n a}", "use s.{a, b}\n")]);
 }
 
 #[test]
@@ -850,12 +844,81 @@ fn the_rest_of_a_statement_that_a_comment_breaks_is_indented() {
 }
 
 #[test]
-fn a_closing_bracket_has_the_indentation_of_the_line_that_opened_it() {
-    let (a, b) = (name(50), name(49));
+fn the_brace_of_a_long_head_stands_under_its_first_line() {
+    let (a, b, c) = (name(50), name(49), name(48));
+    let head = |start: &str| format!("    {start}{a} and\n        {b} {{\n        x\n    }}");
+    let joined = |start: &str| format!("    {start}{a} and {b} {{\n        x\n    }}");
+    for start in ["if ", "while ", "for x in ", "match "] {
+        let body = |head: String| match start {
+            "match " => {
+                format!("fn f() {{\n{}\n}}\n", head.replace("        x\n", "        _ => x\n"))
+            }
+            _ => format!("fn f() {{\n{head}\n}}\n"),
+        };
+        gives(&[(body(joined(start)), body(head(start)))]);
+    }
+    keeps(&[
+        // Both blocks, and an `else if` with a long condition.
+        &format!(
+            "fn f() {{\n    if {a} and\n        {b} and\n        {c} {{\n        go()\n    }} else {{\n        stop()\n    }}\n}}\n"
+        ),
+        &format!(
+            "fn f() {{\n    if a {{\n        x\n    }} else if {a} and\n        {b} {{\n        y\n    }} else {{\n        z\n    }}\n}}\n"
+        ),
+        // A long value.
+        &format!("fn f() {{\n    if let {a} =\n        {b}{c} {{\n        x\n    }}\n}}\n"),
+        &format!("fn f() {{\n    match {a} +\n        {b} {{\n        _ => x\n    }}\n}}\n"),
+        // A comment or a broken chain.
+        "fn f() {\n    while a and  // c\n        b {\n        x\n    }\n}\n",
+        &format!(
+            "fn f() {{\n    for x in items\n        .{a}()\n        .{b}() {{\n        x\n    }}\n}}\n"
+        ),
+        // Brackets that are opened in the head have the indentation of their line.
+        "fn f() {\n    if a and  // c\n        b.any(|y| {\n            y\n        }) {\n        x\n    }\n}\n",
+    ]);
+}
+
+#[test]
+fn a_closure_whose_body_has_a_block_follows_the_rule_for_braces() {
+    let long = name(80);
+    let call = |closure: &str, body: &str, end: &str| {
+        format!("fn f() {{\n    run(items, {closure}\n        {body}\n    {end})\n}}\n")
+    };
+    for (closure, body, end) in [
+        ("|x| loop {", long.as_str(), "}"),
+        ("|x| do {", &long, "}"),
+        ("|x| unsafe {", &long, "}"),
+        ("|x| |y| {", &long, "}"),
+        ("|x| |y| loop {", &long, "}"),
+        ("|x| if x {", &long, "}"),
+        ("|x| match x {", &format!("A => {long}"), "}"),
+        ("|x| |y| match y {", &format!("A => {long}"), "}"),
+    ] {
+        let wanted = call(closure, body, end);
+        let one_line = format!("fn f() {{ run(items, {closure} {body} {end}) }}");
+        gives(&[(&one_line, &wanted), (&wanted, &wanted)]);
+    }
+    // What stands before the content must fit.
+    let (a, b) = (name(50), name(40));
     gives(&[(
-        format!("fn f() {{\n    while {a} and {b} {{\n        x\n    }}\n}}"),
-        format!("fn f() {{\n    while {a} and\n        {b} {{\n            x\n        }}\n}}\n"),
+        format!("const C: T = run(items, |y| if {a} and {b} {{ c }} else {{ d }})"),
+        format!(
+            "const C: T = run(\n    items,\n    |y| if {a} and\n        {b} {{\n        c\n    }} else {{\n        d\n    }},\n)\n"
+        ),
     )]);
+}
+
+#[test]
+fn no_empty_lines_between_names_in_braces() {
+    let (a, b, c) = (name(50), name(49), name(48));
+    gives(&[(
+        format!("use s.{{\n    {a},\n\n    {b},\n    {c},\n}}"),
+        format!("use s.{{\n    {c},\n    {b},\n    {a},\n}}\n"),
+    )]);
+    gives(&[
+        ("use s.{b,\n\n a}", "use s.{a, b}\n"),
+        ("use s.{\n b,\n\n // x\n\n a,\n}", "use s.{\n    b,\n    // x\n    a,\n}\n"),
+    ]);
 }
 
 #[test]
@@ -866,5 +929,47 @@ fn a_layout_that_never_stays_is_reported() {
     // A text that cannot be read again is left to the check of the result.
     for text in [String::from("fn f() {"), " ".repeat(MAX_FILE_SIZE + 1)] {
         assert_eq!(crate::again("a.icy", &text), None);
+    }
+}
+
+/// The programs of the examples and of the code blocks in the documents, and one with every rule of the grammar.
+fn samples() -> Vec<(String, String)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut found = vec![("everything.icy".to_string(), EVERYTHING.to_string())];
+    let mut paths = vec![root.join("README.md"), root.join("docs"), root.join("examples")];
+    while let Some(path) = paths.pop() {
+        let name = path.display().to_string();
+        if path.is_dir() {
+            let entries = std::fs::read_dir(&path).expect("a readable folder");
+            paths.extend(entries.map(|entry| entry.expect("a readable entry").path()));
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("a sample is text").replace('\r', "");
+        if name.ends_with(".icy") {
+            found.push((name, text));
+            continue;
+        }
+        for block in text.split("\n```ice").skip(1) {
+            let (kind, rest) = block.split_once('\n').expect("a block has lines");
+            let (source, _) = rest.split_once("\n```").expect("a block is closed");
+            match kind {
+                "" => found.push((name.clone(), format!("{source}\n"))),
+                // Statements shown without their function.
+                "-part" => found.push((name.clone(), format!("fn sample() {{\n{source}\n}}\n"))),
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+/// The repetition of the layout is only a safety net.
+#[test]
+fn the_first_layout_of_every_sample_is_final() {
+    let samples = samples();
+    assert!(samples.len() > 20, "only {} samples", samples.len());
+    for (name, source) in samples {
+        let first = crate::again("a.icy", &source).expect("a sample has no mistake");
+        assert_eq!(crate::again("a.icy", &first), Some(first), "{name}");
     }
 }

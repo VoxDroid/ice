@@ -26,6 +26,8 @@ pub(crate) struct Builder<'a> {
     bodies: usize,
     /// The one that ended last. Of nested ones this is the outer one.
     pub(crate) last_body: usize,
+    /// The block that is written next after a head.
+    pub(crate) headed_block: Option<NodeId>,
     /// A block of an `if` that has to be broken because another one is.
     pub(crate) broken_block: Option<NodeId>,
 }
@@ -55,6 +57,7 @@ pub(crate) fn build<'a>(files: &'a FileTable, file: FileId, tree: &'a Tree) -> V
         breaks: 0,
         bodies: 0,
         last_body: 0,
+        headed_block: None,
         broken_block: None,
     };
     builder.file();
@@ -319,6 +322,11 @@ impl<'a> Builder<'a> {
         self.breaks += usize::from(forced);
         let docs = self.close(open);
         self.push(Doc::Group { docs, forced, tail });
+    }
+
+    /// Writes what stands before the `{` of a block of an `if`, `while`, `for` or `match`.
+    pub(crate) fn condition(&mut self, inside: impl FnOnce(&mut Self)) {
+        self.bracket(Doc::Condition, inside);
     }
 
     /// Puts what `inside` writes after an opening bracket, with the closing one.

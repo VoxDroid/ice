@@ -50,7 +50,8 @@ impl<'a> Builder<'a> {
                 // An empty block stays `{ }` also in an `if` whose other blocks are broken.
                 let broken = self.broken_block == Some(id) && !tree.list(*statements).is_empty();
                 let forced = broken || !self.stays(id);
-                let braces = Braces { forced, grouped, comma: None, closed: *is_closed };
+                let headed = self.headed_block == Some(id);
+                let braces = Braces { forced, grouped, headed, comma: None, closed: *is_closed };
                 self.statements(*statements, braces);
             }
             Node::Expression(node) => self.expression(id, node),
@@ -204,12 +205,7 @@ impl<'a> Builder<'a> {
         let mut id = id;
         loop {
             id = match self.tree.node(id) {
-                Node::Expression(Expression::Lambda { body, .. }) => {
-                    return matches!(
-                        self.tree.node(*body),
-                        Node::Block { .. } | Node::Expression(Expression::Block { name: None, .. })
-                    );
-                }
+                Node::Expression(Expression::Lambda { body, .. }) => return self.has_block(*body),
                 Node::Expression(Expression::Call { arguments, .. }) => {
                     let last = self.tree.list(*arguments).last();
                     match last.and_then(|&last| self.argument_value(last)) {
@@ -226,6 +222,18 @@ impl<'a> Builder<'a> {
                 ) => *last,
                 _ => return false,
             };
+        }
+    }
+
+    /// Whether the body of a closure has braces, or is an expression with a block.
+    fn has_block(&self, body: NodeId) -> bool {
+        match self.tree.node(body) {
+            Node::Expression(Expression::Lambda { body, .. }) => self.has_block(*body),
+            Node::Block { .. }
+            | Node::Expression(
+                Expression::Block { .. } | Expression::If { .. } | Expression::Match { .. },
+            ) => true,
+            _ => false,
         }
     }
 
@@ -303,24 +311,30 @@ impl<'a> Builder<'a> {
                 self.block(body, true);
             }
             Statement::While { condition, body } => {
+                self.push(Doc::Head);
                 self.word();
-                self.node(condition);
+                self.condition(|builder| builder.node(condition));
                 self.space();
-                self.block(body, true);
+                self.block_after_head(body, true);
+                self.push(Doc::HeadEnd);
             }
             Statement::For { parallel, mutable, pattern, changes, over, body } => {
+                self.push(Doc::Head);
                 for _ in 0..u8::from(parallel) + u8::from(mutable) + 1 {
                     self.word();
                 }
-                self.node(pattern);
+                self.condition(|builder| {
+                    builder.node(pattern);
+                    builder.space();
+                    builder.word();
+                    if changes {
+                        builder.word();
+                    }
+                    builder.node(over);
+                });
                 self.space();
-                self.word();
-                if changes {
-                    self.word();
-                }
-                self.node(over);
-                self.space();
-                self.block(body, true);
+                self.block_after_head(body, true);
+                self.push(Doc::HeadEnd);
             }
         }
     }
@@ -383,6 +397,12 @@ impl<'a> Builder<'a> {
             }
             builder.write();
         });
+    }
+
+    /// A block whose `}` stands under the first line of its head.
+    fn block_after_head(&mut self, body: NodeId, grouped: bool) {
+        self.headed_block = Some(body);
+        self.block(body, grouped);
     }
 
     /// A value, with the `mut` or `take` before it.
@@ -540,12 +560,13 @@ impl<'a> Builder<'a> {
         let broken = several && bodies.clone().any(|body| self.must_break(body));
         let together = several && !broken && !self.has_comment_before(end);
         let open = together.then(|| self.open());
+        self.push(Doc::Head);
         // The line breaks inside the blocks, not those in the conditions.
         let mut inside = 0;
         let mut block = |builder: &mut Self, body: NodeId| {
             let before = builder.breaks;
             builder.broken_block = broken.then_some(body);
-            builder.block(body, !together);
+            builder.block_after_head(body, !together);
             inside += builder.breaks - before;
         };
         for (index, &(condition, body)) in branches.iter().enumerate() {
@@ -554,7 +575,7 @@ impl<'a> Builder<'a> {
                 self.word();
             }
             self.word();
-            self.node(condition);
+            self.condition(|builder| builder.node(condition));
             self.space();
             block(self, body);
         }
@@ -563,6 +584,7 @@ impl<'a> Builder<'a> {
             self.word();
             block(self, last);
         }
+        self.push(Doc::HeadEnd);
         if let Some(open) = open {
             self.close_group(open, inside > 0, false);
         }
@@ -584,16 +606,19 @@ impl<'a> Builder<'a> {
     }
 
     fn match_expression(&mut self, subject: NodeId, arms: List) {
+        self.push(Doc::Head);
         self.word();
-        self.subject(subject);
+        self.condition(|builder| builder.subject(subject));
         self.space();
         let arms = self.tree.list(arms);
         let forced = self.is_over_lines();
-        let braces = Braces { forced, grouped: true, comma: Some(","), closed: false };
+        let braces =
+            Braces { forced, grouped: true, headed: true, comma: Some(","), closed: false };
         self.braced(arms.len(), braces, &|builder, index| {
             builder.separate(Doc::Line, index == 0, false);
             builder.node(arms[index]);
         });
+        self.push(Doc::HeadEnd);
     }
 
     fn arm(&mut self, pattern: NodeId, guard: Option<NodeId>, body: NodeId) {
