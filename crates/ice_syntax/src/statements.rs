@@ -78,7 +78,8 @@ impl Parser<'_> {
                 if !self.is_place(place, operator == Equal) {
                     let span = self.tree.span(place);
                     let message = "cannot assign to this expression".to_string();
-                    return Err(self.report(Code::E0105, span, message));
+                    // The rest can still be understood, so later mistakes are reported too.
+                    self.report(Code::E0105, span, message);
                 }
                 self.skip();
                 Statement::Assign { operator, place, value: self.expr()? }

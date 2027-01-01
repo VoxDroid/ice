@@ -8,8 +8,8 @@
   "tools/check_reviews.py": "19f4a0c153bd6d65a1be040c5f1b4e31474e2b2d86b2035f2a6780963818830e",
   "tools/check_tasks.py": "c94c5c69f7704f89b3eaced71b17b72260e0e0ce38958110304e5d81f3cbaa23",
   "tools/next_task.py": "01b620410c236e92ca71a57ffe1869165c99ee27e1a5fb32cf04ceccfeca1bda",
-  "tools/test_tools.py": "f3f77269624324494ee5140f07f50dcb70273a3a17038688b4ea6cf80504290d",
-  "tools/compare_parsers.py": "7782295bac8dd4749dc1637e8bc5293e6b4bec826758d9ffdb37faf64e4ef326",
+  "tools/test_tools.py": "9906315e252386da55dbc5cbdc02a41623ccf12d47938af44d3c5347f1698c9d",
+  "tools/compare_parsers.py": "3515e00a7588d79eca7001c58b79c970d27402c54deb32589398a36eb571e8bd",
   ".github/workflows/ci.yml": "ade01be03af67b06683cb9c3082c768c026494478808b7ade42617906389a13d",
   "AGENTS.md": "f5d7553e97c11d01976c44a8347f5139f08042e2bceff94009f590a6cb712797",
   "docs/implementation/acceptance.md": "a92a259a6f50009590f4cd766c358ee9255b9f2e671ebdfa31c166e26a83566e",
@@ -234,6 +234,8 @@
   "0.8: test the file list, read merged histories, five rechecked items for a gate",
   "minor findings of 0.8: faster history, rechecked items are checked, the script tests are locked",
   "AGENTS.md: the five notes of the phase 0 auditor",
-  "1.6: the comparison of parser and grammar is a gate"
+  "1.6: the comparison of parser and grammar is a gate",
+  "1.6: every program aims at one form of the grammar",
+  "1.6: damage each token of each form in turn"
  ]
 }

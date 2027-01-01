@@ -398,20 +398,41 @@ class DocumentTests(unittest.TestCase):
 
 
 class ComparisonTests(unittest.TestCase):
-    def test_made_programs_are_good_and_repeatable(self):
+    def test_made_programs_are_good_varied_and_repeatable(self):
         made = [compare_parsers.Generator(compare_parsers.new_parser(), 5) for _ in range(2)]
-        first, second = ([generator.program() for _ in range(200)] for generator in made)
+        count = len(made[0].forms)
+        first, second = ([generator.program(number) for number in range(2 * count)] for generator in made)
         self.assertEqual(first, second)
-        self.assertGreater(len(set(first)), 100)
-        self.assertGreater(sum(compare_parsers.grammar_accepts(first)), 190)
-        damaged = [made[0].damaged(program) for program in first]
-        self.assertLess(sum(compare_parsers.grammar_accepts(damaged)), 190)
+        programs = [" ".join(tokens) for tokens, _ in first]
+        self.assertEqual(compare_parsers.grammar_accepts(programs), [True] * len(programs))
+        for words in ("match", "else if", "if let", "=> return", "=> break", "=> continue", "=> fail", "extern"):
+            self.assertTrue(any(words in program for program in programs), words)
 
-    def test_a_planted_difference_is_found(self):
+    def test_every_damaged_program_is_different(self):
+        generator = compare_parsers.Generator(compare_parsers.new_parser(), 5)
+        made = [generator.program(number) for number in range(len(generator.forms))]
+        for tokens, places in [*made, ([], []), (["a"], []), (["a", "a"], [0, 1])]:
+            for turn in range(4):
+                damaged = generator.damaged(tokens, places, turn)
+                self.assertNotEqual(damaged, tokens)
+                self.assertLessEqual(abs(len(damaged) - len(tokens)), 1)
+        every_way = [generator.damaged(["a", "b", "c"], [0, 1], turn) for turn in range(6)]
+        self.assertEqual(["".join(tokens) for tokens in every_way], ["bc", "ac", "aabc", "abbc", "bac", "acb"])
+
+    def test_differences_are_found(self):
         programs = ["use a", "use", "a longer one", "1 = 2", "b"]
         accepted = [True, False, True, True, False]
-        errors = [[], ["E0101"], ["E0101"], ["E0105"], []]
+        errors = [[], ["E0101"], ["E0101"], ["E0105"], ["E0105"]]
         self.assertEqual(compare_parsers.find_differences(programs, accepted, errors), ["b", "a longer one"])
+
+    def test_the_result_decides_the_exit_code(self):
+        def like_the_grammar(programs):
+            return [[] if good else ["E0101"] for good in compare_parsers.grammar_accepts(programs)]
+        def with_one_mistake(programs):
+            right = like_the_grammar(programs)
+            return [*right[:-1], [] if right[-1] else ["E0101"]]
+        self.assertEqual(compare_parsers.main([], 20, like_the_grammar), 0)
+        self.assertEqual(compare_parsers.main([], 20, with_one_mistake), 1)
 
 
 if __name__ == "__main__":
