@@ -1,5 +1,7 @@
 //! The `ice` command: reads arguments and prints. It holds no compiler logic.
 
+mod fmt;
+
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
@@ -11,8 +13,9 @@ Ice, a memory-safe systems language
 Usage: ice <command>
 
 Commands:
-  help      Show this text
-  version   Show the version
+  fmt [--check] <PATHS>  Lay out source files in the one style
+  help                   Show this text
+  version                Show the version
 ";
 
 /// Exit code for wrong usage.
@@ -49,12 +52,10 @@ fn dispatch(
             Ok(0)
         }
         // Not in the help: only for tools/compare_parsers.py.
-        Some("dump-tree") => {
-            let mut programs = Vec::new();
-            input.read_to_end(&mut programs)?;
-            out.write_all(dump_trees(programs).as_bytes())?;
-            Ok(0)
-        }
+        Some("dump-tree") => for_programs(input, out, dump_tree),
+        // Not in the help: only for tools/compare_format.py.
+        Some("fmt-programs") => for_programs(input, out, fmt::program),
+        Some("fmt") => fmt::run(&args[1..], out, err),
         Some(other) => {
             writeln!(err, "error: unknown command `{other}`\nhelp: run `ice help`")?;
             Ok(USAGE)
@@ -62,14 +63,26 @@ fn dispatch(
     }
 }
 
-/// Parses programs with a NUL byte between them. Gives, for each, a line with its error codes and then its
-/// tree, again with NUL bytes between them.
-fn dump_trees(programs: Vec<u8>) -> String {
-    let dump =
-        move || programs.split(|&byte| byte == 0).map(dump_tree).collect::<Vec<_>>().join("\0");
-    // See docs/as-built.md for the size of the stack.
-    let thread = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn(dump);
-    thread.expect("a thread can start").join().expect("the parser does not panic")
+/// Reads programs with a NUL byte between them, and writes what `one` says about each, again with NUL bytes between
+/// them.
+fn for_programs(
+    input: &mut dyn Read,
+    out: &mut dyn Write,
+    one: fn(&[u8]) -> String,
+) -> io::Result<u8> {
+    let mut programs = Vec::new();
+    input.read_to_end(&mut programs)?;
+    let results = on_big_stack(move || {
+        programs.split(|&byte| byte == 0).map(one).collect::<Vec<_>>().join("\0")
+    });
+    out.write_all(results.as_bytes())?;
+    Ok(0)
+}
+
+/// Runs on a thread whose stack is large enough for the deepest program. See docs/as-built.md.
+fn on_big_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let thread = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn(work);
+    thread.expect("a thread can start").join().expect("the compiler does not panic")
 }
 
 fn dump_tree(program: &[u8]) -> String {
@@ -150,7 +163,7 @@ mod tests {
     #[test]
     fn a_closed_output_is_reported_as_failure() {
         assert!(Closed.flush().is_ok());
-        for command in ["help", "version", "melt", "dump-tree"] {
+        for command in ["help", "version", "melt", "dump-tree", "fmt-programs", "fmt"] {
             let args = [command.to_string()];
             assert_eq!(
                 run(&args, &mut Closed, &mut Closed, &mut Closed),

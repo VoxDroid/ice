@@ -64,7 +64,8 @@ pub enum Node {
     Argument { name: Option<Span>, mode: Mode, value: NodeId },
     /// One case of a `match`.
     Arm { pattern: NodeId, guard: Option<NodeId>, body: NodeId },
-    /// `{ ... }`. `is_closed` means that a `;` written by hand stands at the end, so it has no value.
+    /// `{ ... }`. `is_closed` means that a `;` written by hand follows an expression at the end, so the block has no
+    /// value.
     Block { statements: List, is_closed: bool },
     /// A statement. An expression alone is one too, and has no node of its own.
     Statement(Statement),

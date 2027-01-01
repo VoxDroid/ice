@@ -31,8 +31,11 @@ impl Parser<'_> {
         let mut is_closed = false;
         let statements = self.within([LeftBrace, RightBrace], |parser| {
             let statements = parser.recovering_entries(Level::Parts, &[Semicolon], &Self::stmt)?;
-            // A `;` that a line break made does not change the value of the block.
-            is_closed = !statements.is_empty() && parser.is_after_written_semicolon();
+            // A `;` that a line break made does not change the value of the block, and only an expression can be one.
+            let ends_in_value = statements.last().is_some_and(|&last| {
+                matches!(parser.tree.node(last), Node::Expression(_) | Node::Error)
+            });
+            is_closed = ends_in_value && parser.is_after_written_semicolon();
             Ok(statements)
         })?;
         let statements = self.tree.add_list(&statements);

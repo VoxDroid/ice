@@ -1,0 +1,559 @@
+//! One or more tests for each sentence of `docs/spec/style.md`.
+
+use ice_base::{Code, FileTable, MAX_FILE_SIZE};
+
+use crate::{Failure, check, format};
+
+fn run(source: &str) -> Result<String, Failure> {
+    let mut files = FileTable::default();
+    let file = files.add("a.icy", source.into()).expect("a good file");
+    format(&files, file)
+}
+
+fn formatted(source: &str) -> String {
+    run(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"))
+}
+
+/// Each source becomes the text next to it, and that text stays as it is.
+fn gives<S: AsRef<str>, W: AsRef<str>>(cases: &[(S, W)]) {
+    for (source, wanted) in cases {
+        let (source, wanted) = (source.as_ref(), wanted.as_ref());
+        assert_eq!(formatted(source), wanted, "for {source:?}");
+        assert_eq!(formatted(wanted), wanted, "the second run, for {source:?}");
+    }
+}
+
+/// Texts that are in the style already.
+fn keeps(texts: &[&str]) {
+    let cases: Vec<(&str, &str)> = texts.iter().map(|&text| (text, text)).collect();
+    gives(&cases);
+}
+
+/// A name of this length.
+fn name(length: usize) -> String {
+    "n".repeat(length)
+}
+
+#[test]
+fn indentation_and_ends_of_lines() {
+    gives(&[
+        ("fn f() {\n\ta()   \n  b()\r\n}", "fn f() {\n    a()\n    b()\n}\n"),
+        ("fn f() { a() }\r\n\r\n\r\n", "fn f() { a() }\n"),
+        ("\n\n  fn   f ( )   {   }", "fn f() { }\n"),
+        ("", ""),
+        (" \n\t\n", ""),
+    ]);
+}
+
+#[test]
+fn a_line_has_at_most_100_characters() {
+    // `fn f() { g(` and `) }` are 14 characters.
+    let (fits, long) = (name(86), name(87));
+    gives(&[(&format!("fn f() {{ g({fits}) }}"), &format!("fn f() {{ g({fits}) }}\n"))]);
+    let wanted = format!("fn f() {{\n    g({long})\n}}\n");
+    gives(&[(&format!("fn f() {{ g({long}) }}"), &wanted)]);
+    // A column counts characters, not bytes.
+    let text = "é".repeat(84);
+    keeps(&[&format!("fn f() {{ g(\"{text}\") }}\n")]);
+}
+
+#[test]
+fn texts_and_comments_are_never_broken() {
+    let long = name(120);
+    keeps(&[
+        &format!("const A: Str =\"{long}\"\n").replace("=\"", "= \""),
+        &format!("// {long}\nfn f() {{ }}\n"),
+        &format!("fn f() {{\n    a()  // {long}\n}}\n"),
+    ]);
+}
+
+#[test]
+fn one_empty_line_between_items() {
+    gives(&[
+        (
+            "fn a() {}\nfn b() {}\n\n\n\nconst C: Int = 1; const D: Int = 2",
+            "fn a() { }\n\nfn b() { }\n\nconst C: Int = 1\n\nconst D: Int = 2\n",
+        ),
+        ("use a\nfn b() {}", "use a\n\nfn b() { }\n"),
+        ("impl A { fn a() {}\nfn b() {} }", "impl A {\n    fn a() { }\n\n    fn b() { }\n}\n"),
+    ]);
+}
+
+#[test]
+fn empty_lines_stay_but_never_more_than_one_and_none_at_a_brace() {
+    gives(&[
+        (
+            "fn f() {\n\n    a()\n\n\n\n    b()\n    c()\n\n}",
+            "fn f() {\n    a()\n\n    b()\n    c()\n}\n",
+        ),
+        (
+            "struct A {\n\n x: Int\n\n\n y: Int\n z: Int\n\n}",
+            "struct A {\n    x: Int\n\n    y: Int\n    z: Int\n}\n",
+        ),
+        ("enum A {\n\n X\n\n Y\n\n}", "enum A {\n    X\n\n    Y\n}\n"),
+        (
+            "fn f() { match x {\n\n 1 => a\n\n 2 => b\n\n } }",
+            "fn f() {\n    match x {\n        1 => a\n\n        2 => b\n    }\n}\n",
+        ),
+        ("use a\n\n\nuse b\nuse c", "use a\n\nuse b\nuse c\n"),
+        (
+            "trait T {\n fn a()\n fn b()\n\n\n fn c() }",
+            "trait T {\n    fn a()\n    fn b()\n\n    fn c()\n}\n",
+        ),
+        // A function with a body is not one of those.
+        (
+            "trait T { fn a()\n fn b() {}\n type C\n fn d() }",
+            "trait T {\n    fn a()\n\n    fn b() { }\n\n    type C\n\n    fn d()\n}\n",
+        ),
+        ("fn f() {\n\n // c\n\n}", "fn f() {\n    // c\n}\n"),
+    ]);
+}
+
+#[test]
+fn a_semicolon_becomes_a_line_break() {
+    gives(&[
+        ("fn f() { a(); b() }", "fn f() {\n    a()\n    b()\n}\n"),
+        ("use b; use a", "use a\nuse b\n"),
+        // After the last expression it changes the meaning.
+        ("fn f() -> Int { a(); }", "fn f() -> Int { a(); }\n"),
+        ("fn f() {\n    a()\n    b();\n}", "fn f() {\n    a()\n    b();\n}\n"),
+        // After a statement that is no expression it does not.
+        ("fn f() { x = 1; }", "fn f() { x = 1 }\n"),
+        ("fn f() { return; }", "fn f() { return }\n"),
+    ]);
+}
+
+#[test]
+fn spaces_around_operators_and_after_commas() {
+    gives(&[
+        ("fn f(){x=a+b*c-d/e%f}", "fn f() { x = a + b * c - d / e % f }\n"),
+        ("fn f(){x+=a==b and c!=d or not e}", "fn f() { x += a == b and c != d or not e }\n"),
+        ("fn f(){g(a ,b,c:d)}", "fn f() { g(a, b, c: d) }\n"),
+        ("fn f( a :Int ,b:Int=1)->Int!E{ a }", "fn f(a: Int, b: Int = 1) -> Int ! E { a }\n"),
+        ("const A:Int=a<<2|b^c&d+%e*|f", "const A: Int = a << 2 | b ^ c & d +% e *| f\n"),
+        ("const A:Int=a^b^c&d&e", "const A: Int = a ^ b ^ c & d & e\n"),
+        (
+            "fn f() {match x { A|B if c=>d , _=>e }}",
+            "fn f() { match x { A | B if c => d, _ => e } }\n",
+        ),
+    ]);
+}
+
+#[test]
+fn no_space_around_dots_and_after_prefixes() {
+    gives(&[
+        ("fn f() { a . b ?; c . 0 }", "fn f() {\n    a.b?\n    c.0\n}\n"),
+        ("fn f() { for i in 0 .. n { } }", "fn f() { for i in 0..n { } }\n"),
+        ("fn f() { x = a ..= b }", "fn f() { x = a..=b }\n"),
+        ("fn f() { x = - a + ~ b - - c }", "fn f() { x = -a + ~b - -c }\n"),
+        (
+            "fn f() { x = freeze  a; y = thaw  b }",
+            "fn f() {\n    x = freeze a\n    y = thaw b\n}\n",
+        ),
+        // Without the space, two numbers would become one with a point.
+        ("fn f() { x . 0 . 1 }", "fn f() { x.0 .1 }\n"),
+        ("fn f() { 1 . 0 }", "fn f() { 1 .0 }\n"),
+        ("fn f() { 1 . a }", "fn f() { 1.a }\n"),
+        (
+            "fn f() { a[ .. ]; a[1 ..]; a[..= 2] }",
+            "fn f() {\n    a[..]\n    a[1..]\n    a[..=2]\n}\n",
+        ),
+    ]);
+}
+
+#[test]
+fn no_space_inside_brackets_and_before_those_of_a_call() {
+    gives(&[
+        ("fn f() { g ( [ a , b ] , ( c ) , ( ) ) }", "fn f() { g([a, b], (c), ()) }\n"),
+        ("fn f() { a [ 0 ] ( 1 ) ? ( 2 ) }", "fn f() { a[0](1)?(2) }\n"),
+        ("fn f [T] (x: List [ T ] ) { x.to [U32] () }", "fn f[T](x: List[T]) { x.to[U32]() }\n"),
+        ("impl [T] A [T] for B [T] { }", "impl[T] A[T] for B[T] { }\n"),
+        ("@ requires ( a > 0 ) fn f() {}", "@requires(a > 0)\nfn f() { }\n"),
+        ("fn f() { not (a) }", "fn f() { not (a) }\n"),
+    ]);
+}
+
+#[test]
+fn one_space_inside_braces_but_none_in_a_use() {
+    gives(&[
+        ("fn f() {a}", "fn f() { a }\n"),
+        ("struct A {}", "struct A { }\n"),
+        ("struct A {x:Int,y:Int,}", "struct A { x: Int, y: Int }\n"),
+        (
+            "impl A {}\ntrait B {}\nextern \"c\" {}",
+            "impl A { }\n\ntrait B { }\n\nextern \"c\" { }\n",
+        ),
+        ("use std.compare.{ Order , Ordering , }", "use std.compare.{Order, Ordering}\n"),
+    ]);
+}
+
+#[test]
+fn a_block_stays_on_one_line_only_if_it_was_and_may() {
+    gives(&[
+        ("fn f() {\n a }", "fn f() {\n    a\n}\n"),
+        ("fn f() { let a = 1; a }", "fn f() {\n    let a = 1\n    a\n}\n"),
+        ("fn f() {\n}", "fn f() {\n}\n"),
+        ("fn f() { // c\n}", "fn f() {  // c\n}\n"),
+        ("fn f() { loop { a } }", "fn f() { loop { a } }\n"),
+        // A block that cannot stay breaks those around it.
+        ("fn f() { loop { a; b } }", "fn f() {\n    loop {\n        a\n        b\n    }\n}\n"),
+    ]);
+}
+
+#[test]
+fn else_and_otherwise_stand_on_the_line_before_them() {
+    gives(&[
+        (
+            "fn f() {\n if a { b }\n else if c { d }\n else { e }\n}",
+            "fn f() {\n    if a { b } else if c { d } else { e }\n}\n",
+        ),
+        (
+            "fn f() {\n let Some(a) = b\n otherwise { return }\n}",
+            "fn f() {\n    let Some(a) = b otherwise { return }\n}\n",
+        ),
+        (
+            "fn f() {\n if a {\n b }\n else { c }\n}",
+            "fn f() {\n    if a {\n        b\n    } else { c }\n}\n",
+        ),
+    ]);
+    // If all stayed on one line but do not fit together, none stays.
+    let long = name(80);
+    let wanted =
+        format!("fn f() {{\n    if a {{\n        {long}\n    }} else {{\n        c\n    }}\n}}\n");
+    gives(&[(&format!("fn f() {{ if a {{ {long} }} else {{ c }} }}"), &wanted)]);
+}
+
+#[test]
+fn fields_cases_and_arms_on_one_line_or_one_each() {
+    gives(&[
+        ("enum A { X, Y(Int, b: Str,), }", "enum A { X, Y(Int, b: Str) }\n"),
+        ("enum A { X, Y\n }", "enum A {\n    X\n    Y\n}\n"),
+        ("struct A {\n x: Int, y: Int }", "struct A {\n    x: Int\n    y: Int\n}\n"),
+        (
+            "fn f() { match x { 1 => a, 2 => return, } }",
+            "fn f() { match x { 1 => a, 2 => return } }\n",
+        ),
+    ]);
+    let long = name(60);
+    let wanted = format!("struct A {{\n    {long}: Int\n    {long}b: Int\n}}\n");
+    gives(&[(&format!("struct A {{ {long}: Int, {long}b: Int }}"), &wanted)]);
+}
+
+#[test]
+fn a_long_list_has_one_entry_on_each_line() {
+    let (a, b) = (name(50), name(49));
+    let entries = format!("    {a},\n    {b},\n");
+    gives(&[
+        // Calls, lists, tuples and indexes, with a comma after the last entry.
+        (&format!("const C: T = g({a}, {b})"), &format!("const C: T = g(\n{entries})\n")),
+        (&format!("const C: T = [{a}, {b}]"), &format!("const C: T = [\n{entries}]\n")),
+        (&format!("const C: T = ({a}, {b})"), &format!("const C: T = (\n{entries})\n")),
+        (&format!("const C: T = g[{a}, {b}]"), &format!("const C: T = g[\n{entries}]\n")),
+        // Types, parameters and patterns.
+        (&format!("type C = L[{a}, {b}]"), &format!("type C = L[\n{entries}]\n")),
+        (&format!("type C = ({a}, {b})"), &format!("type C = (\n{entries})\n")),
+    ]);
+    gives(&[
+        (
+            &format!("fn f({a}: A, {b}: B) {{ }}"),
+            &format!("fn f(\n    {a}: A,\n    {b}: B,\n) {{ }}\n"),
+        ),
+        // The grammar allows no comma after the last entry of these.
+        (&format!("type C = fn({a}, {b})"), &format!("type C = fn(\n    {a},\n    {b}\n)\n")),
+        (
+            &format!("fn f() {{ let ({a}, {b}) = c }}"),
+            &format!("fn f() {{\n    let (\n        {a},\n        {b}\n    ) = c\n}}\n"),
+        ),
+        // The braces of a `use`.
+        (&format!("use s.{{{a}, {b}}}"), &format!("use s.{{\n    {b},\n    {a},\n}}\n")),
+    ]);
+}
+
+#[test]
+fn parentheses_around_one_expression_are_no_list() {
+    let (a, b) = (name(50), name(49));
+    gives(&[(&format!("const C: T = ({a} + {b})"), &format!("const C: T = ({a} +\n    {b})\n"))]);
+}
+
+#[test]
+fn a_last_closure_or_list_stays_on_the_line_of_the_call() {
+    let long = name(90);
+    gives(&[
+        (
+            "fn f() { run(items, |x| {\n g(x) }) }",
+            "fn f() {\n    run(items, |x| {\n        g(x)\n    })\n}\n",
+        ),
+        (
+            &format!("const C: T = run(items, [{long}])"),
+            &format!("const C: T = run(items, [\n    {long},\n])\n"),
+        ),
+        (
+            &format!("const C: T = run(items, take |x| {{ {long} }})"),
+            &format!("const C: T = run(items, take |x| {{\n    {long}\n}})\n"),
+        ),
+        // Not if what stands before it does not fit.
+        (
+            &format!("const C: T = run({long}, |x| {{ x }})"),
+            &format!("const C: T = run(\n    {long},\n    |x| {{ x }},\n)\n"),
+        ),
+        // Not if it is not the last.
+        (
+            "const C: T = run(|x| {\n x }, items)",
+            "const C: T = run(\n    |x| {\n        x\n    },\n    items,\n)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_long_line_is_broken_after_the_loosest_operators() {
+    let (a, b, c) = (name(40), name(39), name(38));
+    gives(&[
+        (
+            &format!("const C: T = {a} + {b} - {c}"),
+            &format!("const C: T = {a} +\n    {b} -\n    {c}\n"),
+        ),
+        (&format!("const C: T = {a} * {b} + {c}"), &format!("const C: T = {a} * {b} +\n    {c}\n")),
+        (
+            &format!("const C: T = {a} and {b} or {c}"),
+            &format!("const C: T = {a} and {b} or\n    {c}\n"),
+        ),
+        (&format!("const C: T = {a}{a}..{b}"), &format!("const C: T = {a}{a}..\n    {b}\n")),
+        (
+            &format!("fn f() {{ match x {{ {a} | {b} | {c} => 1 }} }}"),
+            &format!(
+                "fn f() {{\n    match x {{\n        {a} |\n            {b} |\n            {c} => 1\n    }}\n}}\n"
+            ),
+        ),
+    ]);
+}
+
+#[test]
+fn a_long_chain_is_broken_before_each_method() {
+    let long = name(40);
+    gives(&[
+        (
+            &format!("fn f() {{\n    v = value.{long}(1).and_then(|v| v).{long}(2)?\n}}"),
+            &format!(
+                "fn f() {{\n    v = value\n        .{long}(1)\n        .and_then(|v| v)\n        .{long}(2)?\n}}\n"
+            ),
+        ),
+        // A field that is not called stays with what is before it.
+        (
+            &format!("const C: T = sys.out.{long}().to[{long}]().x"),
+            &format!("const C: T = sys.out\n    .{long}()\n    .to[{long}]().x\n"),
+        ),
+        // One call is no chain.
+        (
+            &format!("const C: T = {long}.{long}({long})"),
+            &format!("const C: T = {long}.{long}(\n    {long},\n)\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn no_line_break_before_the_arrow_or_the_bang() {
+    let long = name(95);
+    keeps(&[&format!("fn f() -> {long} ! {long} {{\n}}\n")]);
+}
+
+#[test]
+fn use_lines_without_an_empty_line_between_them_are_sorted() {
+    gives(&[
+        ("use b\nuse a.c\nuse a.B\nuse a\n", "use a\nuse a.B\nuse a.c\nuse b\n"),
+        ("use b\n\nuse a\n", "use b\n\nuse a\n"),
+        ("use a.{d, C, b}", "use a.{C, b, d}\n"),
+        ("use b\npub use c\nuse a", "pub use c\nuse a\nuse b\n"),
+        // An attribute does not decide the order, and moves with its line.
+        ("@x\nuse b\nuse a", "use a\n@x\nuse b\n"),
+        // Braces around one name are removed.
+        ("use a.{b,}\nuse a.{\n c\n}", "use a.b\nuse a.c\n"),
+    ]);
+}
+
+#[test]
+fn comments_in_a_use_keep_their_place() {
+    gives(&[
+        ("use b  // b\nuse a  // a\n", "use a  // a\nuse b  // b\n"),
+        ("use d\nuse c\n// x\nuse b\nuse a", "use c\nuse d\n// x\nuse a\nuse b\n"),
+        (
+            "use s.{d, // d\n c,\n // x\n b, a // a\n }",
+            "use s.{\n    c,\n    d,  // d\n    // x\n    a,  // a\n    b,\n}\n",
+        ),
+        ("use s.{ // x\n a }", "use s.{  // x\n    a,\n}\n"),
+    ]);
+}
+
+#[test]
+fn attributes_and_literals() {
+    gives(&[
+        ("@b @a(1) pub fn f() {}", "@b\n@a(1)\npub fn f() { }\n"),
+        ("@a;\nfn f() {}", "@a\nfn f() { }\n"),
+        ("struct A { @x y: Int }", "struct A {\n    @x\n    y: Int\n}\n"),
+    ]);
+    keeps(&[
+        "const A: T = (0xFF_ffu8, 1_000, 2.50e+1, \"a\\t${b}\\u{41}\", 'é', true)\n",
+        "fn f() { match x { -1 => a } }\n",
+    ]);
+    gives(&[("fn f() { match x { - 1 => a } }", "fn f() { match x { -1 => a } }\n")]);
+}
+
+#[test]
+fn comments_keep_their_place() {
+    gives(&[
+        (
+            "// a\nfn f() { // b\n // c\n g() // d\n // e\n}\n// f\n",
+            "// a\nfn f() {  // b\n    // c\n    g()  // d\n    // e\n}\n// f\n",
+        ),
+        ("fn a() {}\n// b\nfn b() {}", "fn a() { }\n\n// b\nfn b() { }\n"),
+        ("fn a() {}\n// a\n\nfn b() {}", "fn a() { }\n// a\n\nfn b() { }\n"),
+        ("fn a() {} // a\nfn b() {}", "fn a() { }  // a\n\nfn b() { }\n"),
+        ("const A: T = x + // c\n y", "const A: T = x +  // c\n    y\n"),
+        ("const A: T = // c\n x + y", "const A: T =  // c\n    x + y\n"),
+        (
+            "fn f() {\n if a { b } // c\n else { d }\n}",
+            "fn f() {\n    if a { b }  // c\n    else { d }\n}\n",
+        ),
+        (
+            "fn f() {\n let Some(a) = b // c\n otherwise { d }\n}",
+            "fn f() {\n    let Some(a) = b  // c\n    otherwise { d }\n}\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_comment_inside_a_list_breaks_it() {
+    gives(&[
+        ("const A: T = g(a, // c\n b)", "const A: T = g(\n    a,  // c\n    b,\n)\n"),
+        ("const A: T = g(a, b // c\n )", "const A: T = g(\n    a,\n    b,  // c\n)\n"),
+        ("const A: T = g(a\n // c\n )", "const A: T = g(\n    a,\n    // c\n)\n"),
+        ("const A: T = g( // c\n )", "const A: T = g(  // c\n)\n"),
+        ("const A: T = [\n // c\n a]", "const A: T = [\n    // c\n    a,\n]\n"),
+        ("const A: T = g(a, |x| x // c\n )", "const A: T = g(\n    a,\n    |x| x,  // c\n)\n"),
+    ]);
+}
+
+#[test]
+fn a_comment_starts_with_one_space() {
+    gives(&[
+        ("//a\n//\n//  \n///b\n////\n//   c\n//\td", "// a\n//\n//\n///b\n////\n//   c\n//    d\n"),
+        // Two comments cannot stand at the end of one line.
+        (
+            "const A: T = g(a // b\n, // c\n d)",
+            "const A: T = g(\n    a,  // b\n    // c\n    d,\n)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn a_file_with_a_mistake_is_not_formatted() {
+    let Err(Failure::Errors(errors)) = run("fn f() {") else { panic!("formatted") };
+    assert_eq!(errors[0].code, Code::E0102);
+}
+
+#[test]
+fn a_result_that_is_another_program_is_not_returned() {
+    let mut files = FileTable::default();
+    let file = files.add("a.icy", "// c\nfn f() { a }".into()).expect("a good file");
+    let tree = ice_syntax::parse(&files, file, &mut ice_base::Sink::default());
+    let verdict = |text: &str| check::same_program(&files, file, &tree, text);
+    let bug = |what: &str| Err(Failure::Bug(format!("formatting `a.icy` would {what}")));
+    assert_eq!(verdict("// d\nfn f() {\n    a\n}\n"), Ok(()));
+    assert_eq!(verdict("// c\nfn f() {"), bug("make it wrong"));
+    assert_eq!(verdict("// c\nfn f() { b }"), bug("change what it means"));
+    assert_eq!(verdict("fn f() { a }"), bug("lose a comment"));
+    let Err(Failure::Errors(errors)) = verdict(&" ".repeat(MAX_FILE_SIZE + 1)) else {
+        panic!("a file over the limit")
+    };
+    assert_eq!(errors[0].code, Code::E0009);
+}
+
+/// A program with every rule of the grammar.
+const EVERYTHING: &str = include_str!("everything.icy");
+
+/// Puts a comment before each token, and at the end, both on its own line and at the end of a line. Where the program
+/// means the same with it, the comment must survive.
+#[test]
+fn every_comment_survives() {
+    let mut files = FileTable::default();
+    let file = files.add("a.icy", EVERYTHING.into()).expect("a good file");
+    let lexed = ice_syntax::lex(&files, file, &mut ice_base::Sink::default());
+    let meaning = |text: &str| {
+        let mut files = FileTable::default();
+        let file = files.add("a.icy", text.into()).expect("a good file");
+        let mut sink = ice_base::Sink::default();
+        let tree = ice_syntax::parse(&files, file, &mut sink);
+        sink.finish().is_empty().then(|| ice_syntax::dump(&tree, &files))
+    };
+    let wanted = meaning(EVERYTHING).expect("the program is good");
+    let places =
+        lexed.iter().filter(|token| !token.kind.is_trivia() && token.span.start < token.span.end);
+    let places: Vec<usize> =
+        places.map(|token| token.span.start as usize).chain([EVERYTHING.len()]).collect();
+    let mut tried = 0;
+    for &at in &places {
+        for comment in [" // here\n", "\n// here\n"] {
+            let source = [&EVERYTHING[..at], comment, &EVERYTHING[at..]].concat();
+            // A line break can end a statement. There, no comment is possible.
+            if meaning(&source).as_ref() != Some(&wanted) {
+                continue;
+            }
+            tried += 1;
+            let text = formatted(&source);
+            assert_eq!(text.matches("// here").count(), 1, "{source}\n{text}");
+            assert_eq!(formatted(&text), text, "the second run:\n{source}");
+        }
+    }
+    assert!(tried > places.len() * 3 / 2, "only {tried} of {} places", places.len() * 2);
+}
+
+#[test]
+fn the_examples_keep_their_meaning_and_stay() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+    let mut count = 0;
+    for entry in std::fs::read_dir(folder).expect("the examples exist") {
+        let path = entry.expect("a readable folder").path();
+        let source = std::fs::read_to_string(path).expect("an example is text");
+        let text = formatted(&source);
+        assert_eq!(formatted(&text), text);
+        count += 1;
+    }
+    assert!(count > 3);
+}
+
+/// Runs on a stack of the size that `ice fmt` uses.
+fn on_big_stack(work: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(16 * 1024 * 1024).spawn(work);
+    thread.expect("a thread can start").join().expect("the work succeeds");
+}
+
+#[test]
+fn the_deepest_programs_fit_on_the_stack() {
+    on_big_stack(|| {
+        let nested = |open: &str, close: &str| {
+            let (open, close) = (open.repeat(250), close.repeat(250));
+            format!("const C: T = {open}a{close}")
+        };
+        for (open, close) in
+            [("g(", ")"), ("[", "]"), ("(", ")"), ("-", ""), ("|x| ", ""), ("loop { ", " }")]
+        {
+            let text = formatted(&nested(open, close));
+            assert_eq!(formatted(&text), text);
+        }
+        for (step, count) in [(" + a", 250), (".b()", 120), ("?", 250)] {
+            let text = formatted(&format!("const C: T = a{}", step.repeat(count)));
+            assert_eq!(formatted(&text), text);
+        }
+        let otherwise = " else if a { b }".repeat(250);
+        let text = formatted(&format!("fn f() {{ if a {{ b }}{otherwise} }}"));
+        assert_eq!(formatted(&text), text);
+    });
+}
+
+#[test]
+fn long_files_are_quick() {
+    let statements = "    a = b + g(c, d)  // e\n".repeat(20_000);
+    let entries = "x, ".repeat(100_000);
+    let source = format!("fn f() {{\n{statements}}}\n\nconst C: T = [{entries}]\n");
+    let text = formatted(&source);
+    assert_eq!(text.lines().count(), 20_000 + 2 + 1 + 100_000 + 2);
+}

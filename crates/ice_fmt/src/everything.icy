@@ -1,0 +1,72 @@
+use std.io
+pub use std.collections.{List, Map}
+const N: Int = 1
+type Pair[T, const M: Int] = (T, T)
+static S: Once[Int] = Once.new()
+
+@requires(n > 0, message: "x")
+pub fn run[T: Show + Clone](mut self, take n: Int = 1, x: [T]) -> maybe mut view T from x, self ! Error {
+    let (a, b) = pair
+    let Some(v) = take opt otherwise { return }
+    let w: Int = view x[0]
+    let u = mut view x[1..]
+    var y: Int = -1 + ~n * (2 - 3)
+    y += 1
+    return y
+    fail Error.new()
+    yield y
+    break y
+    continue
+    defer { close() }
+    while not done and y < 10 or y == 0 { y -= 1 }
+    par for mut item in mut 0..n { item = item.0 .1 }
+    for (k, _) in map { sink(k)? }
+    if let Some(q) = mut slot { q } else if a { b } else { c }
+    match take v {
+        A.B(name: p, 1, -2) | (r, s) if r > 0 => { r }
+        _ => return
+    }
+    loop { break }
+    unsafe { raw() }
+    do { step() }
+    arena heap { heap.make[List[Int]]() }
+    tasks group { group.spawn(take |t: Int, mut u| t + u) }
+    items.map(|i| i).filter(|| true).visit(mut |i| {
+        show(i)
+    })
+    f(x, name: mut y, [1, 2], (), (1,2), a[..], a[..=2], a[ice Int], a[dyn Show], a[fn(mut Int) -> Int]);
+}
+
+fn each_one(self) -> each T {}
+fn views(self) -> each mut view T from self {}
+extern "c" fn callback(f: once fn(take Int), g: extern "c" fn()) -> ice List[dyn Show] { }
+
+extern "c" {
+    fn puts(s: Str) -> I32
+    const unsafe fn other()
+}
+
+copy struct P[T] {
+    pub x: T
+    y: Array[T, 4]
+}
+
+copy enum E {
+    One
+    Two(Int, b: Str)
+}
+
+trait Shape: Show + Clone {
+    type Area: Show
+    fn area(self) -> Self.Area
+    fn name(self) -> Str { "shape" }
+}
+
+impl[T] Shape for P[T] {
+    type Area = F64
+    pub fn area(self) -> F64 { 1.0 }
+}
+
+test "works" {
+    assert(a == b)
+}
