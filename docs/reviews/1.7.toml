@@ -1,61 +1,42 @@
 item = "1.7"
-commit = "d9c5b0a68d2e4b8c0bac599ebf96b60c607fefbb"
+commit = "f55369c0f725033db8e7a4a12354c96b25d6e8de"
 builder = "Opus 5.6, foundation session"
-reviewer = "Sonnet 5.6, reviewer of 1.7"
+reviewer = "Sonnet 5.6, second reviewer of 1.7"
 verdict = "reject"
 gates_passed = true
-broke_on_purpose = '''Ten mutations, one at a time, cargo test -p ice_syntax, each undone. Nine caught: escape skip of find_dollar_brace, empty text parts, `'` removed from the hole end set, trailing-token check, restoring the input, lexer problems mapped to E0106, the `}` wording, the last text part, trivia removal. One survived: E0111 removed from is_limit.'''
+broke_on_purpose = '''Ten mutations of the new code, one at a time, cargo test -p ice_syntax --lib, each undone: escape skip in find_dollar_brace, empty text parts, `{` removed from the hole end set, always keep reading after a bad hole, never keep reading, E0111 removed from the limits, doc comments allowed, lexer problems dropped, check for trailing tokens removed, help removed. A test failed for all ten.'''
 
 [[attacks]]
-tried = '''Comments inside a hole: "${x // 2}", "total: ${price // tax} eur", "${a /// b}", "${a // }"'''
-result = '''All accepted with no message. The tree is (text x) or (text "total: " price " eur"): the rest of the hole is silently thrown away.'''
+tried = '''Quotes inside a hole where the quoted part holds common characters: "${xs.join("\n")}", "${f("a\tb")}", "${m["día"]}", "${f("it's")}", "${x.replace("'", "")}", "${d["a#b"]}", "${f("1st")}", through parse and ice_base::render'''
+result = '''Each gives two errors for one cause: E0106 `${` is not closed, then E0001 unexpected character `\` (or `í`, `#`), E0002 text is not closed, or E0006 unknown number ending `st`.'''
 
 [[attacks]]
-tried = '''Quotes inside a hole: "${a["b"]}", f("${m["k"]}"), "${f("x")}", "${"u"}"'''
-result = '''E0106 followed by a second error for the same cause (E0101 "expected `}`, found a name", or E0001).'''
+tried = '''State after a failed hole: "${m["k"]}"; 1 = 2, "${f("(")}" with a second line, "${ }${a b}", "${a}" = 1, escapes \\\${a}, \x24{b}, \u{24}{c}, comments /* */, a raw carriage return, 2 to 4 byte characters before and inside a hole'''
+result = '''No further parser errors after a broken text, escapes are not holes, byte places and the rendered columns are right.'''
 
 [[attacks]]
-tried = '''State after a failed hole: "${(}" ; x("${)}"), "${[}" ; c d, "${ }" ; "${ }" ; c d; escapes \\\${a} and \\\\${a}; multi-byte characters around and inside'''
-result = '''Brackets, input and later errors are restored correctly, escapes and byte positions are right.'''
-
-[[attacks]]
-tried = '''Depth limit around holes, 1,000,000 holes in one text, 4,000,000 `$`, 80,000 bad holes, 300,000 random texts (release build, catch_unwind)'''
-result = '''E0110 at 256 only; 147 ms, 19 ms and 37 ms; no panic.'''
+tried = '''100,000 random damaged texts built from quotes, `${`, brackets, escapes, `//`, hidden and multi-byte characters'''
+result = '''No panic and no stack overflow. The test with all inputs above ran in 1.72 s.'''
 
 [criteria]
-complete = "fail: a hole holding `//` is accepted and cut short without a message, so not every wrong hole gives E0106"
-spec = "fail: reference.md section 2 fixes the message of E0106 as 'bad `${}` in text'; no E0106 the code emits uses it. language.md 2.2 says a hole is an expression, but comments are dropped silently"
-wall = "fail: new message texts for E0106 were made up although reference.md fixes one; extra files (parser.rs, lexer.rs, tree.rs, dump.rs, lib.rs, tests) are needed plumbing and would be fine"
-grounded = "fail: traced E0106, E0110, E0111 (reference.md), escapes and `$a` (language.md 2.2), help about quotes and braces (card): all found except the E0106 message texts, which come from no document"
-tests = "fail: no test for a comment in a hole, the tests lock in messages that differ from reference.md, and removing E0111 from is_limit breaks no test"
-safety = "n/a: only ice_syntax changed, no unsafe code and no ownership checking"
-errors = "fail: silent acceptance of \"${x // 2}\", and quotes in a hole give two errors for one cause; no crash in 300,000 random texts"
-simple = "pass: one 72-line module that reuses the lexer and the expression parser; no dead code seen in the diff"
-speed = "pass: release run: 1,000,000 holes in 147 ms, 80,000 bad holes in 37 ms, linear scans"
-docs = "pass: tree.rs documents the new nodes; no changelog, explain page or user doc describes this behaviour yet; blockers.md has the open question"
-honest = "pass: check_all.py passes with 100% coverage, the diff removes no test or gate, and the pattern and test name gap is written in blockers.md"
-
-[[findings]]
-level = "blocker"
-text = '''A comment inside `${...}` is silently dropped: "${x // 2}" builds the text of x alone, with no message. Someone who writes `//` as division gets a wrong result. expression_in_text removes trivia, comments included. Reject it with E0106 and add a test.'''
-open = true
-
-[[findings]]
-level = "blocker"
-text = '''E0106 does not have the message that reference.md section 2 fixes, 'bad `${}` in text'. "${}" prints "expected an expression, found `}`", "${a" prints "`${` is not closed". If the table's wording cannot carry the detail, that is a question for the owner, not a new text.'''
-open = true
+complete = "pass: texts_have_parts and bad_parts_of_texts_are_explained cover every input of the card; no stub or todo in interpolate.rs"
+spec = "pass: E0106 has the message of reference.md section 2; `$a`, `\\${` and quotes and braces follow language.md 2.2, seen in the tests and my attacks"
+wall = "pass: parser.rs, lexer.rs, tree.rs, dump.rs and lib.rs are plumbing that 'the normal parser' needs; the open question on patterns, test names and extern is in blockers.md, not decided"
+grounded = "pass: traced E0106 and its message, E0110, E0111 (reference.md), escapes and `$` without `{` (language.md 2.2), help about quotes and braces (card)"
+tests = "pass: all ten mutations made a test fail; the gap with escapes and non-ASCII inside quotes is listed as a finding"
+safety = "n/a: only ice_syntax changed, with no unsafe code and no ownership checking"
+errors = "fail: \"${xs.join(\"\\n\")}\" gives E0106 and also E0001 unexpected character `\\` for the same cause; no crash in 100,000 random texts"
+simple = "pass: one short module that reuses the lexer and the expression parser; Input holds what a hole swaps; no dead code seen"
+speed = "pass: from reading the code, each text and each hole is scanned a fixed number of times; no speed claim is made"
+docs = "pass: tree.rs documents the new nodes; no changelog or explain page describes this yet"
+honest = "pass: check_all.py passes with 100% coverage (2191 lines, 408 branches), no gate or test removed, the known gap is in blockers.md"
 
 [[findings]]
 level = "major"
-text = '''Quotes inside a hole, the mistake the card calls out, give two errors: "${a["b"]}" gives E0106 and then E0101 "expected `}`, found a name". text_in_code returns Literal and parsing goes on in the middle of the broken text. no-guessing.md: no second error for the same cause.'''
+text = '''A quote inside a hole still gives two errors when the quoted part holds a backslash escape, a non-ASCII letter, `#`, an apostrophe or a word that starts with a digit: "${xs.join("\n")}" gives E0106 and then E0001 unexpected character `\`. The lexer reports what stands between the two broken texts as code. The card names quotes as the trap, and no-guessing.md asks for no second error for one cause. Add tests for these.'''
 open = true
 
 [[findings]]
 level = "minor"
-text = '''No test covers a limit E0111 inside a hole: the is_limit branch can lose E0111 and all tests pass.'''
-open = true
-
-[[findings]]
-level = "minor"
-text = '''extern "${x}" fn f() {} is also accepted without a message. The question in blockers.md (a real one: the design does not answer it) names patterns and test names only; add the ABI text of extern.'''
+text = '''Lexer problems in one hole are all reported: "${a\n\n}" gives two E0106 for the same cause, a backslash in a hole.'''
 open = true
