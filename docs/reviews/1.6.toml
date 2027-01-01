@@ -1,0 +1,65 @@
+item = "1.6"
+commit = "623f276148a1506259de16a510a9c51979f2f603"
+builder = "Opus 5.6, foundation session"
+reviewer = "Sonnet 5.6, reviewer of 1.6"
+verdict = "reject"
+gates_passed = true
+broke_on_purpose = "main() returning 0 on a disagreement, and main() setting different = [] : both ComparisonTests still passed. Removing the BEYOND_THE_GRAMMAR filter: one test failed. damaged() only removing: tests passed. All undone."
+
+[[attacks]]
+tried = "Planted in the parser, then ran compare_parsers.py: match arms need no separator; break/fail/continue refused as a match arm; 'else if' refused"
+result = "All three missed: exit 0, 'parser and grammar agree on 20043 programs'"
+
+[[attacks]]
+tried = "Planted: match guard refused, 'if let' refused, 'if' without else refused, trailing comma in fn type, operator -| dropped, a[..=b] refused, extern fn type refused"
+result = "All seven found. Guard, if let and no-else were reported through the doc samples; generated programs never hold them"
+
+[[attacks]]
+tried = "Counted what the generator makes with seeds 2027, 1 and 99"
+result = "match in 19 to 25 of 10000, every one the minimal 'match take | a , _x | { } { _ => { } , _ => { } , }'; 0 arm guards, jump arms, 'else if', 'if let'; about 1950 empty programs"
+
+[[attacks]]
+tried = "Compared each damaged program with its original, token by token"
+result = "3451 of 10000 have the same tokens (2043 are identical text); 1363 more glue two tokens together"
+
+[[attacks]]
+tried = "Seeds 1 and 99; ice dump-tree with empty input, NUL only, BOM and CRLF, bad UTF-8, 100000 levels of nesting, 400000 items, hidden characters"
+result = "Both seeds agree on all programs; dump-tree exit 0 with codes or trees every time, no crash"
+
+[criteria]
+complete = "fail: only about half of the second 10,000 have a token removed, doubled or swapped; 3451 are token for token the original"
+spec = "fail: card says a program with only E0105 etc. counts as accepted; find_differences skips it, hiding 22 grammar-rejected E0105 programs"
+wall = "pass: ice_cli, compare_parsers.py, check_all.py, plus tests, Cargo files, LOCKED and relock, as AGENTS.md and acceptance.md allow"
+grounded = "fail: docstring says 10,000 with a token removed, doubled or swapped; measured false. COUNT, codes E0001-E0009, E0105, E0106, E0110-E0112 match the card"
+tests = "fail: the tool can be made to always succeed and no test fails; the planted test only feeds find_differences hand-made lists"
+safety = "n/a: a hidden command and a Python tool; no change to any safety crate, std or memory.md"
+errors = "pass: odd inputs to dump-tree give codes, no crash; a parser panic stops the tool with a traceback (minor finding)"
+simple = "pass: one generator, one comparison and one batched command; no unused code seen"
+speed = "pass: all programs go to one ice process and grammar parsing uses four processes; no speed claim"
+docs = "pass: as-built.md already states the 16 MiB stack of dump; the command is hidden from help as the card asks"
+honest = "fail: the generator's large gaps and the narrower reading of the card's E0105 rule are not logged in blockers.md or the checklist"
+
+[[findings]]
+level = "blocker"
+text = "Damage step: damaged() picks whitespace tokens too. 3451/10000 'damaged' programs have unchanged tokens and 1363 glue two tokens. Pick only non-space tokens and test that every damaged program differs."
+open = true
+
+[[findings]]
+level = "blocker"
+text = "Generator does not reach large parts of the grammar: match only in its minimal form (about 20/10000), no guards, jump arms, else if or if let. Planted 'arms need no separator', 'break/fail/continue arm refused' and 'else if refused' all pass the gate. About 1980 programs are empty."
+open = true
+
+[[findings]]
+level = "major"
+text = "No test fails if main() returns 0 on a disagreement or ignores the compiler's answers. Test the tool end to end with a planted difference."
+open = true
+
+[[findings]]
+level = "major"
+text = "E0105 rule differs from the card: such programs are skipped instead of counted as accepted (218 skipped, 22 of them rejected by the grammar). Follow the card or log a blocker for the owner."
+open = true
+
+[[findings]]
+level = "minor"
+text = "If the parser panics, compiler_errors raises CalledProcessError and no program is shown."
+open = true
