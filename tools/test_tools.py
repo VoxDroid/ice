@@ -419,6 +419,31 @@ class ComparisonTests(unittest.TestCase):
         every_way = [generator.damaged(["a", "b", "c"], [0, 1], turn) for turn in range(6)]
         self.assertEqual(["".join(tokens) for tokens in every_way], ["bc", "ac", "aabc", "abbc", "bac", "acb"])
 
+    def test_all_kinds_of_programs_are_compared(self):
+        makers = [compare_parsers.Generator(compare_parsers.new_parser(), 5) for _ in range(2)]
+        count = 2 * len(makers[0].forms)
+        programs = compare_parsers.all_programs(makers[0], count)
+        made = [makers[1].program(number) for number in range(count)]
+        samples = len(programs) - count * 2 - count // 4
+        self.assertGreater(samples, 20)
+        self.assertEqual(programs[samples:][:count], [" ".join(tokens) for tokens, _ in made])
+        damaged = programs[samples + count:][:count]
+        for number in (number for number, (_, places) in enumerate(made) if places):
+            tokens, places = made[number]
+            wanted = makers[1].damaged(tokens, places, number // (count // 2))
+            self.assertEqual(damaged[number], " ".join(wanted))
+        self.assertTrue(all("\n" in program for program in programs[-count // 4:] if len(program) > 200))
+
+    def test_a_crash_names_the_program(self):
+        def fake_compiler(_command, input, **_):
+            crashed = b"boom" in input
+            blocks = b"\0".join(b"E0101\n" for _ in input.split(b"\0"))
+            return subprocess.CompletedProcess([], int(crashed), b"" if crashed else blocks, b"why")
+        with unittest.mock.patch.object(compare_parsers.subprocess, "run", fake_compiler):
+            self.assertEqual(compare_parsers.compiler_errors(["a", "b", "c"]), [["E0101"]] * 3)
+            with self.assertRaisesRegex(SystemExit, "crashed on this program:\nboom c\nwhy"):
+                compare_parsers.compiler_errors(["a", "b", "boom c", "d", "e"])
+
     def test_differences_are_found(self):
         programs = ["use a", "use", "a longer one", "1 = 2", "b"]
         accepted = [True, False, True, True, False]

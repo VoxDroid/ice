@@ -149,12 +149,18 @@ def find_differences(programs: list[str], accepted: list[bool], errors: list[lis
     return sorted(different, key=len)
 
 
+def all_programs(generator: Generator, count: int) -> list[str]:
+    """The samples, programs made from the grammar, the same ones damaged, and some of them with line breaks."""
+    made = [generator.program(number) for number in range(count)]
+    damaged = [generator.damaged(*program, number // len(generator.forms)) for number, program in enumerate(made)]
+    programs = [" ".join(program) for program in [tokens for tokens, _ in made] + damaged]
+    broken = ["".join(token + generator.random.choice("   \n") for token in tokens) for tokens, _ in made[::4]]
+    return [source for _, source, _ in samples()] + programs + broken
+
+
 def main(arguments: list[str], count: int = COUNT, ask_compiler=compiler_errors) -> int:
     generator = Generator(new_parser(), int(arguments[0]) if arguments else SEED)
-    made = [generator.program(number) for number in range(count)]
-    tokens = [program for program, _ in made] + [
-        generator.damaged(*program, number // len(generator.forms)) for number, program in enumerate(made)]
-    programs = [source for _, source, _ in samples()] + [" ".join(program) for program in tokens]
+    programs = all_programs(generator, count)
     parts = [programs[start::4] for start in range(4)]
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
         judged = list(pool.map(grammar_accepts, parts))
