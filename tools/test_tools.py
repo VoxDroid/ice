@@ -424,7 +424,7 @@ class ComparisonTests(unittest.TestCase):
         count = 2 * len(makers[0].forms)
         programs = compare_parsers.all_programs(makers[0], count)
         made = [makers[1].program(number) for number in range(count)]
-        samples = len(programs) - count * 2 - count // 4
+        samples = len(programs) - count * 3
         self.assertGreater(samples, 20)
         self.assertEqual(programs[samples:][:count], [" ".join(tokens) for tokens, _ in made])
         damaged = programs[samples + count:][:count]
@@ -432,7 +432,7 @@ class ComparisonTests(unittest.TestCase):
             tokens, places = made[number]
             wanted = makers[1].damaged(tokens, places, number // (count // 2))
             self.assertEqual(damaged[number], " ".join(wanted))
-        self.assertTrue(all("\n" in program for program in programs[-count // 4:] if len(program) > 200))
+        self.assertTrue(all("\n" in program for program in programs[-count:] if "{" in program))
 
     def test_a_crash_names_the_program(self):
         def fake_compiler(_command, input, **_):

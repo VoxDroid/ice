@@ -352,11 +352,18 @@ impl Parser<'_> {
         let close = if level == Level::File { None } else { Some(TokenKind::RightBrace) };
         let mut entries = Vec::new();
         let mut lowest = usize::MAX;
+        let mut first_column = None;
         while self.kind() != close {
             let column = self.column();
             // Then the columns show that a `}` is missing before this item.
             let is_left = column.is_some_and(|column| column <= self.item_column);
-            if level != Level::File && is_left && self.is_item(level) {
+            let is_item_outside = is_left && self.is_item(level);
+            // So does a `)` if the brace stands in a `(`.
+            let is_bracket =
+                matches!(self.kind(), Some(TokenKind::RightParen | TokenKind::RightBracket));
+            let around = self.input.open.len().checked_sub(2).map(|around| self.input.open[around]);
+            let is_closed = is_bracket && around.is_some_and(|around| self.source(around) != "{");
+            if level != Level::File && (is_item_outside || is_closed) {
                 return Err(self.fail("`}`"));
             }
             let (start, first, open) = (self.here(), self.input.at, self.input.open.len());
@@ -373,6 +380,7 @@ impl Parser<'_> {
                 Err(self.fail(if level == Level::File { "`;`" } else { "`}`" }))
             });
             self.item_column = outer_column;
+            first_column = first_column.or(column);
             // Between items, a line that is indented more than the items before belongs to the last of them.
             lowest = if level == Level::Parts {
                 usize::MAX
@@ -381,6 +389,12 @@ impl Parser<'_> {
             };
             entries.push(match result {
                 Ok(node) => node,
+                // Here a `}` is missing before the entry.
+                Err(Failed)
+                    if level == Level::Parts && column.is_some() && column < first_column =>
+                {
+                    return Err(Failed);
+                }
                 Err(Failed) => {
                     self.recover(level, first, open, column.map(|column| column.min(lowest)))?;
                     self.add(Node::Error, start)
@@ -429,7 +443,8 @@ impl Parser<'_> {
                 return Ok(());
             }
             if let (Some(column), Some(entry_column)) = (column, entry_column) {
-                if kind == RightBrace && column <= entry_column && braces > 0 {
+                let is_close = matches!(kind, RightBrace | RightParen | RightBracket);
+                if is_close && column <= entry_column && braces > 0 {
                     // It closes all that the entry has opened, also if a `}` is missing.
                     braces = 0;
                     unclosed.clear();
@@ -499,8 +514,8 @@ impl Parser<'_> {
     /// `enum`, that is every item.
     fn is_item(&self, level: Level) -> bool {
         use TokenKind::{
-            At, Const, Copy, Enum, Extern, Fn, Impl, LeftParen, Pub, RightParen, Semicolon, Static,
-            Struct, Test, Trait, Type, Unsafe, Use,
+            At, Const, Copy, Enum, Extern, Fn, Impl, LeftBrace, LeftParen, Pub, RightParen,
+            Semicolon, Static, Struct, Test, Trait, Type, Unsafe, Use,
         };
         // Enough for attributes that people write. Without a limit, many bad ones would take long.
         const MOST_TOKENS: usize = 200;
@@ -520,8 +535,10 @@ impl Parser<'_> {
             Some(Fn | Type) => !is_member,
             Some(Unsafe) => !is_member && is_function,
             Some(Const) => !is_member || !is_function,
+            // `extern "c" {`, and not `extern "c" fn`.
+            Some(Extern) => !is_member || self.kind_after(word + 2) == Some(LeftBrace),
             Some(kind) => {
-                matches!(kind, Copy | Enum | Extern | Impl | Static | Struct | Test | Trait | Use)
+                matches!(kind, Copy | Enum | Impl | Static | Struct | Test | Trait | Use)
             }
             None => false,
         }

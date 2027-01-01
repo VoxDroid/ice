@@ -112,6 +112,11 @@ class Generator:
             return [*tokens[:at], tokens[at + 1], tokens[at], *tokens[at + 2:]]
         return tokens[:at] + tokens[at + 1:]
 
+    def in_lines(self, tokens: list[str]) -> str:
+        """The program with line breaks where people write them, and some elsewhere. The indentation must not matter."""
+        spaces = {True: ["\n", "\n", "\n    ", "\n        "], False: [" "] * 15 + ["\n"]}
+        return "".join(token + self.random.choice(spaces[token in ("{", "}", ";")]) for token in tokens)
+
 
 def new_parser() -> Lark:
     return Lark(GRAMMAR, parser="lalr", lexer="basic")
@@ -150,11 +155,11 @@ def find_differences(programs: list[str], accepted: list[bool], errors: list[lis
 
 
 def all_programs(generator: Generator, count: int) -> list[str]:
-    """The samples, programs made from the grammar, the same ones damaged, and some of them with line breaks."""
+    """The samples, programs made from the grammar, the same ones damaged, and the same ones in lines."""
     made = [generator.program(number) for number in range(count)]
     damaged = [generator.damaged(*program, number // len(generator.forms)) for number, program in enumerate(made)]
     programs = [" ".join(program) for program in [tokens for tokens, _ in made] + damaged]
-    broken = ["".join(token + generator.random.choice("   \n") for token in tokens) for tokens, _ in made[::4]]
+    broken = [generator.in_lines(tokens) for tokens, _ in made]
     return [source for _, source, _ in samples()] + programs + broken
 
 

@@ -60,6 +60,11 @@ const ITEMS: &[(&str, &str)] = &[
         "(extern \"c\" (fn a) (fn unsafe b (param x Int) (-> Int)))",
     ),
     ("fn f() { }", "(fn f {})"),
+    (
+        "impl A {\n extern \"c\" fn f() {}\n pub extern \"c\" const unsafe fn g() {}\n}",
+        "(impl A (fn (extern \"c\") f {}) (fn pub (extern \"c\") const unsafe g {}))",
+    ),
+    ("trait A {\n extern \"c\" fn f() {}\n}", "(trait A (fn (extern \"c\") f {}))"),
     ("extern \"c\" fn f() {}", "(fn (extern \"c\") f {})"),
     ("const unsafe fn f[T]() {}", "(fn const unsafe f (generic T) {})"),
     ("unsafe fn f() {}", "(fn unsafe f {})"),
@@ -703,6 +708,9 @@ const MISTAKES: &[&str] = &[
     "fn a() {\n    use b.c //!\n    fn d() { //!\n    }\n    const E: F = 1 //!\n    x()\n}\n\nfn b() {\n    let = 1 //!\n}",
     "fn a() {{ //!\n    b()\n}\n\nfn b() {\n    if c {{ //!\n        d()\n    }\n    e f //!\n}",
     "fn a() { b c //!\n    d e //!\n}\n\nfn b() { let = (1 //!\n}\n\nfn c() { d e } //!",
+    "fn a() {\n    let b = c(d, |e| {\n        e + 1 //!\n    )\n    let = 2 //!\n}",
+    "fn a() {\n    match b {\n        1 => {\n            c() //!\n        _ => d(),\n    }\n    let = 2 //!\n}",
+    "impl A {\n    fn b() {\n        c() //!\n\nextern \"c\" {\n    fn d(e) //!\n}",
     "funk a() { //!\n    b()\n    c()\n}\n\nfn b() {\n    c d //!\n}",
     "fn a(b: Int, { //!\n    c()\n}\n\nfn d() {\n    e f //!\n}",
     "struct A {\n    a: Int\n    b Int //!\n    c: [Int //!\n    d: Int\n}\n\n@x\npub fn b() {\n    c d //!\n}",
@@ -736,6 +744,12 @@ fn each_mistake_gives_one_error() {
 
 #[test]
 fn the_indentation_of_a_good_program_does_not_matter() {
+    for (source, tree) in ITEMS {
+        for indentation in ["", "  ", "\t\t\t"] {
+            let lines = source.lines().map(|line| format!("\n{indentation}{}", line.trim_start()));
+            assert_eq!(good(&lines.collect::<String>()), *tree);
+        }
+    }
     good("fn f() {\nunsafe { a }\nlet b = c\n}\n  @a(1)\n  pub fn g() {\n }");
     good("    impl A {\nfn f() {\nb\n}\n@x\npub unsafe fn g() {}\nconst fn h() {}\ntype I = J\n}");
     good(
