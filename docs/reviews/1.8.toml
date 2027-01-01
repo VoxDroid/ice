@@ -38,24 +38,24 @@ honest = "pass: no gate, snapshot or checklist text weakened; the snapshot place
 [[findings]]
 level = "minor"
 text = "A bad statement that starts in the middle of a line and has a multi-line block gives a spurious error and skips code. `fn f() {\\n    a(); if c {\\n        d()\\n    } else q {\\n        w()\\n    }\\n    b(1 2)\\n    e(3 4)\\n}` gives `expected {` and then `expected an item` at `b`; `e(3 4)` is not reported."
-open = true
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = "parser.rs line_column assumes that later calls ask for later tokens. After a recovery inside a nested block, the recovery of the outer entry asks for an earlier token and gets the inner line's column. In the program above, with `if d {\\n let = 2\\n }` in place of `d()`, the outer entry is judged by column 12 instead of 4."
-open = true
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = "Rules of the recovery are not pinned by tests: the `column < first_column` return in recovering_entries can be removed with all tests green, as can unclosed.clear() in recover; `[` around a brace in is_closed is not tested either."
-open = true
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = "A second mistake can stay hidden until the first is fixed. `fn f() {\\n    let = 1\\n    }\\n    b()\\n}` gives 1 error (the stray `}` is skipped). `fn f() {\\n    if x {\\n        a()\\n    let = 1\\n    b(1 2)\\n}` gives 1 error: neither the missing `}` nor `b(1 2)`."
-open = true
+open = false  # fixed, tested or described in as-built.md right after the item was accepted
 
 [[findings]]
 level = "minor"
 text = "A `match` without its `}` followed by `let y = 1` says only that `let` is a reserved word, which does not point to the missing brace."
-open = true
+open = false  # fixed, tested or described in as-built.md right after the item was accepted

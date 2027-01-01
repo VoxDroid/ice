@@ -45,7 +45,7 @@ pub fn parse(files: &FileTable, file: FileId, sink: &mut Sink) -> Tree {
         deepest: 0,
         tree: Tree::default(),
         item_column: 0,
-        line: (0, 0),
+        line: Line { token: 0, start: 0, column: 0 },
         sink,
     };
     parser.start();
@@ -63,6 +63,15 @@ struct Input {
     in_text: bool,
 }
 
+/// The line in which a token stands.
+#[derive(Clone, Copy)]
+struct Line {
+    token: usize,
+    /// Where its first token starts in the text, and in which column.
+    start: u32,
+    column: usize,
+}
+
 pub(crate) struct Parser<'a> {
     text: &'a str,
     input: Input,
@@ -72,8 +81,7 @@ pub(crate) struct Parser<'a> {
     pub(crate) tree: Tree,
     /// The column of the innermost item that is being read.
     item_column: usize,
-    /// A token and the column in which its line begins. See [`Parser::line_column`].
-    line: (usize, usize),
+    line: Line,
     sink: &'a mut Sink,
 }
 
@@ -367,6 +375,11 @@ impl Parser<'_> {
                 return Err(self.fail("`}`"));
             }
             let (start, first, open) = (self.here(), self.input.at, self.input.open.len());
+            // An entry in the middle of a line begins where the line does, unless the braces around it do too.
+            let line = self.line();
+            let is_line_around =
+                self.input.open.last().is_some_and(|brace| brace.start >= line.start);
+            let entry_column = if is_line_around { None } else { Some(line.column) };
             let outer_column = self.item_column;
             if level != Level::Parts {
                 self.item_column = column.unwrap_or(outer_column);
@@ -396,7 +409,8 @@ impl Parser<'_> {
                     return Err(Failed);
                 }
                 Err(Failed) => {
-                    self.recover(level, first, open, column.map(|column| column.min(lowest)))?;
+                    let entry_column = entry_column.map(|column| column.min(lowest));
+                    self.recover(level, first, open, entry_column, line.column)?;
                     self.add(Node::Error, start)
                 }
             });
@@ -407,14 +421,15 @@ impl Parser<'_> {
     /// Skips the rest of a bad entry, which began at the token `first`, when `open` brackets were open. Fails if only an
     /// outer level can go on.
     ///
-    /// If the entry began a line, in `entry_column`, the indentation shows where it ends, because after a mistake the
-    /// brackets may not fit. Otherwise it ends at its `;`, or before the `}` around it.
+    /// The indentation shows where an entry in `entry_column` ends, because after a mistake the brackets may not fit. An
+    /// entry without a column began in the same line as the braces around it, and ends at its `;` or before their `}`.
     fn recover(
         &mut self,
         level: Level,
         first: usize,
         open: usize,
         entry_column: Option<usize>,
+        line_column: usize,
     ) -> Parsed<()> {
         use TokenKind::{
             LeftBrace, LeftBracket, LeftParen, RightBrace, RightBracket, RightParen, Semicolon,
@@ -427,7 +442,6 @@ impl Parser<'_> {
         let mut unclosed: Vec<TokenKind> = self.input.open[open..].iter().map(kind_of).collect();
         self.input.open.truncate(open);
         let mut braces = unclosed.iter().filter(|&&kind| kind == LeftBrace).count();
-        let line_column = self.line_column(first);
         while let Some(kind) = self.kind() {
             let column = self.column().filter(|_| self.input.at > first);
             // An entry in the middle of a line belongs to braces that were opened in this line.
@@ -456,7 +470,11 @@ impl Parser<'_> {
                     self.skip();
                     continue;
                 }
-                let can_start = braces == 0 || level != Level::Parts && self.is_item(Level::Parts);
+                let can_start = braces == 0
+                    || match level {
+                        Level::Parts => column > self.item_column && self.is_statement_word(),
+                        _ => self.is_item(Level::Parts),
+                    };
                 let is_next = kind != RightBrace && !self.continues_line() && can_start;
                 if column <= entry_column && is_next {
                     return Ok(());
@@ -501,13 +519,16 @@ impl Parser<'_> {
         gap.rfind('\n').map(|line_break| gap.len() - line_break - 1)
     }
 
-    /// The column in which the line of a token begins. Goes on from the last call, so that a long line is read once.
-    fn line_column(&mut self, token: usize) -> usize {
-        for at in self.line.0..=token {
-            let column = self.input.tokens.get(at).and_then(|found| self.column_of(at, found.span));
-            self.line = (at, column.unwrap_or(self.line.1));
+    /// The line of the next token. Goes on from the last call, so that a long line is read once.
+    fn line(&mut self) -> Line {
+        for token in self.line.token..=self.input.at {
+            let Some(span) = self.input.tokens.get(token).map(|token| token.span) else { break };
+            let (start, column) = (self.line.start, self.line.column);
+            let (start, column) =
+                self.column_of(token, span).map_or((start, column), |column| (span.start, column));
+            self.line = Line { token, start, column };
         }
-        self.line.1
+        self.line
     }
 
     /// Whether an item starts here that cannot stand in these braces. In blocks and in the braces of a `struct` or an
@@ -542,6 +563,12 @@ impl Parser<'_> {
             }
             None => false,
         }
+    }
+
+    /// Whether the next token can only start a statement.
+    pub(crate) fn is_statement_word(&self) -> bool {
+        use TokenKind::{Defer, For, Let, Return, Var, While};
+        matches!(self.kind(), Some(Defer | For | Let | Return | Var | While))
     }
 
     /// Whether the next token cannot start an entry, such as `=` or `else`. Then it belongs to the line before.

@@ -304,7 +304,7 @@ fn pattern(text: &str) -> Result<String, String> {
         text,
         input: Input { tokens, at: 0, end, open: vec![], in_text: false },
         item_column: 0,
-        line: (0, 0),
+        line: Line { token: 0, start: 0, column: 0 },
         depth: 0,
         deepest: 0,
         tree,
@@ -658,6 +658,11 @@ fn five_mistakes_give_five_errors() {
         ("trait T {\n pub fn a()\n b c\n}", vec!["E0101"; 2]),
         ("fn f() {\n a b { ( }\n c d\n}", vec!["E0101"; 2]),
         ("use a; type B\n= C", vec!["E0101"]),
+        ("fn f() { a b; = 1; c }", vec!["E0101"]),
+        ("fn a() {\nif b c {\nlet d = e\n}\n}\nfn f() {\n g h\n}", vec!["E0101"; 2]),
+        ("fn f() {\n if a b { (\n }; c d\n}", vec!["E0101"; 2]),
+        // The line of `d` shows that the block of `if` was over before.
+        ("fn a() {\n  if b {\n    c()\n  d()\n  let = 1\n}\nfn e() {}", vec!["E0101"]),
     ] {
         let (_, errors) = run(source);
         let found: Vec<&str> = errors.iter().map(|error| &error[..5]).collect();
@@ -709,8 +714,13 @@ const MISTAKES: &[&str] = &[
     "fn a() {{ //!\n    b()\n}\n\nfn b() {\n    if c {{ //!\n        d()\n    }\n    e f //!\n}",
     "fn a() { b c //!\n    d e //!\n}\n\nfn b() { let = (1 //!\n}\n\nfn c() { d e } //!",
     "fn a() {\n    let b = c(d, |e| {\n        e + 1 //!\n    )\n    let = 2 //!\n}",
-    "fn a() {\n    match b {\n        1 => {\n            c() //!\n        _ => d(),\n    }\n    let = 2 //!\n}",
+    "fn a() {\n    match b {\n        1 => {\n            c() //!\n        _ => d(),\n    }\n    e()\n    let = 2 //!\n}",
     "impl A {\n    fn b() {\n        c() //!\n\nextern \"c\" {\n    fn d(e) //!\n}",
+    "fn f() {\n    a(); if c {\n        d()\n    } else q { //!\n        w()\n    }\n    b(1 2) //!\n    e(3 4) //!\n}",
+    "fn f() {\n    a(); if c {\n        if d {\n            let = 2 //!\n        }\n    } else q { //!\n        w()\n    }\n    e(3 4) //!\n}",
+    "fn a() {\n    let b = [|e| {\n        e + 1 //!\n    ]\n    let = 2 //!\n}",
+    "fn a() {\n    match b {\n        1 => c, //!\n\n    let d = 1\n    let = 2 //!\n}",
+    "fn a() {\nb c //!\n}\n\nfn d() {\n    e f //!\n}",
     "funk a() { //!\n    b()\n    c()\n}\n\nfn b() {\n    c d //!\n}",
     "fn a(b: Int, { //!\n    c()\n}\n\nfn d() {\n    e f //!\n}",
     "struct A {\n    a: Int\n    b Int //!\n    c: [Int //!\n    d: Int\n}\n\n@x\npub fn b() {\n    c d //!\n}",

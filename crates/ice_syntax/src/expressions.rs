@@ -353,6 +353,10 @@ impl Parser<'_> {
                 if parser.kind() == Some(RightBrace) {
                     break;
                 }
+                // A statement here shows that the `}` is missing.
+                if parser.is_statement_word() {
+                    return Err(parser.fail("`}`"));
+                }
                 arms.push(parser.match_arm()?);
             }
             Ok(arms)
